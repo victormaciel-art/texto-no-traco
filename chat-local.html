@@ -198,7 +198,39 @@ body.mascote-off .chips{padding-right:20px}
   #mascot video{height:54px}
   #mascot .bubble{max-width:62px;font-size:11px;padding:6px 8px}
   #mascotShow{right:12px}
-}
+ }
+ /* Conversa limpa (10/12): o topo fica em uma linha e os controles vão para a gaveta "Ajustes" */
+ header{padding:10px 20px;gap:10px;flex-wrap:nowrap}
+ header>div{flex:0 1 auto;min-width:0}
+ header h1{font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ #versaoSelo{opacity:.6;display:none}
+ header .sub{display:none}
+ #ajustesBtn{flex:0 0 auto;min-height:34px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);font:700 12.5px var(--fb);cursor:pointer}
+ #ajustesBtn:hover{border-color:var(--lima);color:var(--lima)}
+ #ajustesBtn[aria-expanded="true"]{border-color:var(--lima);color:var(--lima)}
+ .gaveta{flex:0 0 auto;max-height:44dvh;overflow-y:auto;border-bottom:1px solid var(--line);padding:0 0 10px}
+ .gaveta[hidden]{display:none}
+ #marcas{position:static;background:transparent;padding:12px 20px 0;gap:6px;justify-content:flex-start}
+ #marcas .rotulo{display:none}
+ #marcas button{flex:0 1 auto;min-height:36px;border-radius:999px;padding:4px 14px;font-size:12.5px}
+ #marcas button small{display:none}
+ #agent{margin:10px 20px 0;padding:8px 12px}
+ #agent .ahead h2{font-size:15px}
+ #workflows{margin:10px 20px 0 !important;padding:10px 12px !important;border-radius:12px !important}
+ #workflows strong{font-size:13px}
+ #workflows .wfBtn{font-size:12.5px;padding:6px 12px;min-height:34px}
+ main{padding-top:18px;gap:16px}
+ .msg{max-width:80%}
+ .chips{padding-right:168px}
+ @media (max-width:560px){
+   header{padding:8px 12px;gap:8px}
+   header h1{font-size:16px}
+   #ajustesBtn{min-height:32px;padding:0 10px}
+   .gaveta{max-height:52dvh}
+   #statusTxt{display:none}
+   .status{padding:0;width:30px;height:30px;justify-content:center;border-radius:50%}
+   #modelOff{padding:0 10px;font-size:11.5px;max-width:118px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ }
 </style>
 </head>
 <body>
@@ -211,7 +243,10 @@ body.mascote-off .chips{padding-right:20px}
   <span id="versaoSelo" hidden title="Versão do app neste Mac. Mudou no disco, a tela recarrega sozinha quando você estiver ocioso."></span>
   <div class="status" id="status" role="status"><span class="sdot"></span><span id="statusTxt">Conferindo o Splash…</span></div>
   <button type="button" id="modelOff" title="Liga o Splash e carrega o modelo somente quando você tocar; tocando de novo, desliga e libera a memória.">Ligar modelo</button>
+  <button type="button" id="ajustesBtn" aria-expanded="false" aria-controls="ajustes" title="Marca, rotina do Ême e atalhos de peça">Ajustes</button>
 </header>
+
+<div id="ajustes" class="gaveta" hidden>
 
 <nav id="marcas" aria-label="Marca do post">
   <span class="rotulo">Marca</span>
@@ -259,6 +294,20 @@ body.mascote-off .chips{padding-right:20px}
   <div id="wfResultado" style="margin-top:8px"></div>
 </section>
 
+<section id="producao" aria-label="Produção ao vivo" style="margin:10px 14px;padding:12px 14px;border:1px solid rgba(198,244,50,.55);border-radius:14px">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+    <strong>🎬 Produzindo seu vídeo</strong> <a href="producao.html" style="color:#C6F432;font-weight:700">abrir tela de produção ↗</a>
+    <span id="prodTempo" style="opacity:.75;font-size:.85em"></span>
+  </div>
+  <div id="prodEtapa" role="status" style="margin-top:8px;font-size:1em">Aguardando produção…</div>
+  <div id="prodDetalhe" style="margin-top:4px;font-size:.9em;opacity:.85"></div>
+  <div id="prodBarraWrap" style="display:none;margin-top:10px;height:8px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden"><div id="prodBarra" style="height:100%;width:0;background:#C6F432;transition:width .6s"></div></div>
+  <div id="prodQuadros" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px"></div>
+  <div id="prodVideo" style="margin-top:12px"></div>
+</section>
+
+</div>
+
 <main id="log" aria-live="polite"></main>
 
 <div class="chips" id="chips">
@@ -279,7 +328,7 @@ body.mascote-off .chips{padding-right:20px}
   <button id="send" type="submit">Enviar</button>
 </form>
 <div class="foot">
-  <span id="marcaFoot">Modelo local: Splash · qwen4-35b-a3b · a marca segue o tema do app · formato sempre perguntado se você não disser.</span>
+  <span id="marcaFoot">Modelo local: Splash · Qwen4-35B-A3B · a marca segue o tema do app · formato sempre perguntado se você não disser.</span>
   <button id="clear" type="button">Limpar conversa</button>
   <button id="back" type="button">Voltar ao app</button>
 </div>
@@ -308,18 +357,22 @@ var log = document.getElementById('log'), input = document.getElementById('input
     statusBox = document.getElementById('status'), statusTxt = document.getElementById('statusTxt'),
     alertBox = document.getElementById('alert');
 var KEY = 'chatLocal.v1';
+var KEY_POR = 'chatLocal.porMarca.v1';
 var history = [];
 try { history = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { history = []; }
 var busy = false, online = false;
-// Marca da sessão: VivioMed por padrão, sempre. Troca só por toque no
-// seletor ou pedido explícito na mensagem, e só vale nesta sessão
-// (sessionStorage): fechar e abrir volta para VivioMed.
+// A marca fica no Mac. Fechar a janela e voltar abre o mesmo fio.
+var marcaVeioDaUrl = false;
 var marcaAtual = C.MARCA_PADRAO;
 try {
   var marcaUrl = new URLSearchParams(location.search).get('marca');
+  var marcaGuardada = localStorage.getItem('chatLocal.marca');
   var marcaSessao = sessionStorage.getItem('chatLocal.marca');
-  if (C.MARCAS[marcaUrl]) marcaAtual = marcaUrl;
+  var marcaTema = localStorage.getItem('tnt.tema.ultimo');
+  if (C.MARCAS[marcaUrl]) { marcaAtual = marcaUrl; marcaVeioDaUrl = true; }
+  else if (C.MARCAS[marcaGuardada]) marcaAtual = marcaGuardada;
   else if (C.MARCAS[marcaSessao]) marcaAtual = marcaSessao;
+  else if (C.MARCAS[marcaTema]) marcaAtual = marcaTema;
 } catch (e) {}
 
 var artCfg = {};
@@ -341,7 +394,14 @@ function setMarca(id, avisar) {
     loadArt(m.id);
   })();
   var mudou = m.id !== marcaAtual;
+  if (mudou && avisar) {
+    gravarPorMarca(marcaAtual, history);
+    enviarConversa(marcaAtual, history, true);
+    var guardada = lerPorMarca()[m.id];
+    history = Array.isArray(guardada) ? guardada.slice() : [];
+  }
   marcaAtual = m.id;
+  try { localStorage.setItem('chatLocal.marca', m.id); } catch (e) {}
   try { sessionStorage.setItem('chatLocal.marca', m.id); } catch (e) {}
   document.body.dataset.marca = m.id;
   document.querySelectorAll('#marcas button').forEach(function (b) {
@@ -352,7 +412,7 @@ function setMarca(id, avisar) {
     ? 'Marca: VivioMed, a do tema do app. Toque em outra marca para trocar só nesta sessão.'
     : 'Marca: ' + m.nome + ' (' + m.handle + '), a do tema do app. Toque em outra para trocar só nesta sessão.';
   document.getElementById('marcaFoot').textContent =
-    'Modelo local: Splash · qwen4-35b-a3b · marca desta sessão: ' + m.nome +
+    'Modelo local: Splash · Qwen4-35B-A3B · marca desta sessão: ' + m.nome +
     ' · formato sempre perguntado se você não disser.';
   input.placeholder = m.id === 'rabisco'
     ? 'Sua frase, do seu jeito, e o formato: texto, Reels ou Story…'
@@ -365,9 +425,11 @@ function setMarca(id, avisar) {
     chips.appendChild(b);
   });
   if (avisar && mudou) {
-    bubble('sys', 'Marca desta sessão: ' + m.nome + ' (' + m.handle + ') · ' +
-      m.identidade + '. O chat segue o tema do app quando você abre por lá.');
-    scroll();
+    carregarConversaSalva().then(function () {
+      renderHistory();
+      bubble('sys', 'Marca: ' + m.nome + ' (' + m.handle + '). A conversa dela continua de onde parou.');
+      ofertarContinuacao();
+    });
   }
 }
 document.getElementById('marcas').addEventListener('click', function (e) {
@@ -376,7 +438,92 @@ document.getElementById('marcas').addEventListener('click', function (e) {
 });
 var helperOutdated = false, helperChecked = false;
 
-function save() { try { localStorage.setItem(KEY, JSON.stringify(history.slice(-40))); } catch (e) {} }
+function lerPorMarca() {
+  try { return JSON.parse(localStorage.getItem(KEY_POR) || '{}') || {}; } catch (e) { return {}; }
+}
+function gravarPorMarca(id, hist) {
+  if (!id) return;
+  var all = lerPorMarca();
+  all[id] = (hist || []).slice(-CONVERSA_ENVIO);
+  try { localStorage.setItem(KEY_POR, JSON.stringify(all)); } catch (e) {}
+}
+function enviarConversa(marca, hist, imediato) {
+  var corpo = JSON.stringify({ marca: marca, mensagens: (hist || []).slice(-CONVERSA_ENVIO) });
+  return fetch('/api/conversa', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: corpo, keepalive: !!imediato
+  }).then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (d) {
+      if (d && d.marca === marcaAtual && typeof d.resumo === 'string') memoriaResumo = d.resumo;
+      return d;
+    })
+    .catch(function () { return null; });
+}
+function save(imediato) {
+  try { localStorage.setItem(KEY, JSON.stringify(history.slice(-CONVERSA_ENVIO))); } catch (e) {}
+  try { localStorage.setItem('chatLocal.marca', marcaAtual); } catch (e) {}
+  gravarPorMarca(marcaAtual, history);
+  clearTimeout(saveTimer);
+  if (imediato) return enviarConversa(marcaAtual, history, true);
+  saveTimer = setTimeout(function () { enviarConversa(marcaAtual, history, false); }, 400);
+  return Promise.resolve(null);
+}
+var CONVERSA_ENVIO = 80, saveTimer = null, memoriaResumo = '';
+
+function textoVisivelMsg(m) {
+  var t = String((m && m.content) || '');
+  if (m && m.role === 'assistant') t = C.stripToolBlock(C.stripSpecBlock(t));
+  return t.replace(/\s+/g, ' ').trim();
+}
+// O modelo tem janela curta. O fio antigo vira memória; as últimas falas vão inteiras.
+function resumirConversa(hist) {
+  var antigas = (hist || []).slice(0, Math.max(0, hist.length - 12));
+  var linhas = [];
+  antigas.forEach(function (m) {
+    if (!m || (m.role !== 'user' && m.role !== 'assistant')) return;
+    var t = textoVisivelMsg(m).slice(0, 160);
+    if (!t) return;
+    var linha = (m.role === 'user' ? 'Victor: ' : 'Ême: ') + t;
+    if (!linhas.length || linhas[linhas.length - 1] !== linha) linhas.push(linha);
+  });
+  return linhas.slice(-20).join('\n');
+}
+function historicoEnxuto(hist) {
+  var recentes = (hist || []).slice(-12);
+  var ultimoAi = -1;
+  recentes.forEach(function (m, i) { if (m && m.role === 'assistant') ultimoAi = i; });
+  return recentes.map(function (m, i) {
+    if (!m || m.role !== 'assistant' || i === ultimoAi) return { role: m.role, content: String(m.content || '') };
+    var vis = textoVisivelMsg(m).slice(0, 700);
+    return { role: 'assistant', content: vis || '(resposta anterior)' };
+  });
+}
+
+// A conversa mora no Mac, não só no navegador: fechar a janela e voltar não perde a linha.
+function carregarConversaSalva() {
+  var marcaPedido = marcaAtual;
+  return fetch('/api/conversa?marca=' + encodeURIComponent(marcaPedido), { cache: 'no-store' })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (d) {
+      if (marcaPedido !== marcaAtual) return false;
+      var localMarca = lerPorMarca()[marcaPedido] || [];
+      var servidor = (d && d.mensagens) || [];
+      var base = history.slice();
+      var escolhida = servidor;
+      if (localMarca.length > escolhida.length) escolhida = localMarca;
+      if (base.length > escolhida.length) escolhida = base;
+      if (escolhida.length) {
+        history = escolhida.map(function (m) { return { role: m.role, content: m.content }; });
+      }
+      memoriaResumo = (d && d.resumo) || resumirConversa(history);
+      gravarPorMarca(marcaPedido, history);
+      try { localStorage.setItem(KEY, JSON.stringify(history.slice(-CONVERSA_ENVIO))); } catch (e) {}
+      if (history.length && servidor.length < history.length) return save(true).then(function () { return true; });
+      return true;
+    })
+    .catch(function () { return false; });
+}
+window.addEventListener('pagehide', function () { save(true); });
 function scroll() { log.scrollTop = log.scrollHeight; }
 
 // Mascote vivo: reage só a estado real do chat (busca, streaming,
@@ -510,7 +657,7 @@ function postCard(found, media, marcaCard) {
   var capa = (atual.spec && atual.spec.capa) || {};
   var card = document.createElement('div'); card.className = 'postcard';
   var tag = document.createElement('div'); tag.className = 'tag';
-  tag.textContent = 'Peça pronta · ' + C.tipoLabel(atual.tipo) + ' · ' + m.nome + ' · ' + m.handle;
+  tag.textContent = ((atual.tipo !== 'texto' && m.id !== 'rabisco' && !(media.escolhida || (media.alternativas||[]).length || atual.spec.foto)) ? 'Rascunho sem foto · ' : 'Peça pronta · ') + + C.tipoLabel(atual.tipo) + ' · ' + m.nome + ' · ' + m.handle;
   var h = document.createElement('h2');
   h.textContent = (atual.tipo === 'texto' ? atual.spec.text : capa.headline || 'Sem manchete').replace(/\*/g, '');
   var p = document.createElement('p');
@@ -673,7 +820,7 @@ function postCard(found, media, marcaCard) {
     avisoMidia.textContent = 'Foto, imagem gerada e Reels estão pausados até reiniciar o Ême (aviso no topo).';
     card.appendChild(avisoMidia);
   }
-  if (atual.tipo !== 'texto') {
+  if (atual.tipo !== 'texto' && m.id !== 'rabisco') {
     botaoMidia('Refazer fotos distintas', function (b) {
       b.disabled = true; b.textContent = 'Gerando fotos distintas…';
       fazerMagica(atual, b).then(function (r) {
@@ -753,6 +900,45 @@ function postCard(found, media, marcaCard) {
         scroll();
       });
   }
+  function fazerReelsRabisco(b) {
+    if (helperOutdated) return;
+    var cena = (atual.spec && atual.spec.cena) || '';
+    if (!cena) {
+      bubble('sys', 'Falta a descrição do desenho. Me diz como é a imagem que eu produzo sem inventar cena.');
+      return;
+    }
+    if (b) { b.disabled = true; b.textContent = 'Produzindo no seu Mac…'; }
+    setMascot('atento', 'produzindo o Reels Rabisco…');
+    var producao = cartaoProducao();
+    producao.etapa({ mensagem: 'Desenho pedido: ' + cena });
+    callHelper('/api/workflow/rabisco-reels', {
+      frase: atual.spec.text, cena: cena,
+      conceito: /thread|yarn|novelo|fio enrol/i.test(cena) ? 'fio' : ''
+    }).then(function (r) {
+      return pollJob(r, 400, function (j) {
+        (j.progresso || []).forEach(function (ev) { producao.etapa(ev); });
+      });
+    }).then(function (r) {
+      if (b) { b.disabled = false; b.textContent = 'Produzir Reels Rabisco'; }
+      if (r && r.ok && r.url) {
+        producao.etapa({ mensagem: 'Pronto: ' + (r.modelo || 'Draw Things local') +
+          ' · seed ' + (r.seed != null ? r.seed : '?') + ' · ' + r.nome });
+        mostrarVideo({ url: r.url, duracao: r.duracao || 8, telas: 1,
+          aviso: 'Desenho, frase e assinatura produzidos no seu Mac. Nada publicado.' });
+        bubble('sys', 'Reels Rabisco pronto no seu Mac: ' + r.nome +
+          ' em ~/IA-Local/saidas. Prompt do desenho: ' + (r.prompt || cena));
+      } else if (r && r.outdated) {
+        producao.erro('O Ême precisa reiniciar pra produzir. Olha o aviso no topo.');
+      } else {
+        producao.erro((r && r.erro) || 'O Reels Rabisco não saiu agora.');
+        setMascot('erro', 'Reels Rabisco falhou', 6000);
+      }
+      scroll();
+    });
+  }
+  if (m.id === 'rabisco' && atual.tipo === 'reels') {
+    botaoMidia('Produzir Reels Rabisco', function (b) { fazerReelsRabisco(b); });
+  }
   if (m.id === 'rabisco' && (atual.tipo === 'reels' || atual.tipo === 'story')) {
     var selVideo = document.createElement('select');
     selVideo.setAttribute('aria-label', 'Vídeo local para montar o reel');
@@ -807,7 +993,8 @@ function postCard(found, media, marcaCard) {
   }
   card.appendChild(row); log.appendChild(card); scroll();
   if (!renderingHistory) setMascot('pronto', 'pronto, olha aqui', 6000);
-  if (atual.tipo === 'reels' && !media.video && !renderingHistory) fazerReels(null);
+  if (atual.tipo === 'reels' && !media.video && !renderingHistory && m.id !== 'rabisco') fazerReels(null);
+  if (atual.tipo === 'reels' && !media.video && !renderingHistory && m.id === 'rabisco') fazerReelsRabisco(null);
 }
 
 // Handshake de versão: ajudante antigo (sem o último reinício manual) vira
@@ -862,28 +1049,56 @@ function invalidSpecCard(problems, retryText) {
   setMascot('erro', 'peça incompleta, tenta de novo', 6000);
 }
 
-function renderHistory() {
-  log.innerHTML = '';
+function renderHistory() {  log.innerHTML = '';
   renderingHistory = true;
   if (!history.length) {
     bubble('ai', 'Oi, Victor. Sou o Ême, rodando no seu Mac e presente aqui na janela.\n\nMe diz um tema ou pede uma pauta. Eu busco estudos de verdade, proponho com número e fonte, pergunto o formato se você não disser (carrossel, cartão, Reels, Story ou texto) e monto a peça completa, com foto escolhida no nosso gosto e vídeo quando for Reels, para você aprovar.');
     renderingHistory = false;
     return;
   }
+  var ultimoPedido = '';
   history.forEach(function (m) {
-    if (m.role === 'user') bubble('user', m.content);
-    else {
+    try {
+      if (m.role === 'user') {
+        ultimoPedido = m.content;
+        bubble('user', m.content);
+        return;
+      }
       var found = C.extractSpecBlock(m.content);
       var txt = C.stripSpecBlock(m.content);
       if (txt) bubble('assistant', txt);
-      if (found) postCard(found, { retryText: text });
+      if (found) postCard(found, { retryText: ultimoPedido });
+    } catch (e) {
+      bubble('sys', 'Um trecho antigo da conversa não abriu: ' + (e && e.message ? e.message : e));
     }
   });
   renderingHistory = false;
 }
 
-function showAlert(html) { alertBox.innerHTML = html; alertBox.hidden = false; }
-function hideAlert() { alertBox.hidden = true; }
+// Retomada: se a janela fechou no meio de uma resposta, a pergunta fica guardada e o trabalho continua.
+function ofertarContinuacao() {
+  var last = history[history.length - 1];
+  if (!last || last.role !== 'user' || busy) return;
+  var box = document.createElement('div');
+  box.className = 'msg sys';
+  box.textContent = 'Sua última pergunta ficou sem resposta porque a janela fechou. Posso continuar de onde parei.';
+  var b = document.createElement('button');
+  b.type = 'button'; b.className = 'chip'; b.textContent = 'Continuar de onde parei';
+  b.style.marginTop = '8px';
+  b.onclick = function () {
+    box.remove();
+    busy = true; send.disabled = true;
+    setMascot('atento', 'retomando…');
+    var done = function () { busy = false; send.disabled = false; input.focus(); };
+    runTurn(last.content, []).then(done, done);
+  };
+  log.appendChild(box);
+  box.appendChild(document.createElement('br'));
+  box.appendChild(b);
+  scroll();
+}
+
+function showAlert(html) { alertBox.innerHTML = html; alertBox.hidden = false; }function hideAlert() { alertBox.hidden = true; }
 
 function offlineAlert(detail) {
   showAlert('<b>O modelo está desligado.</b> ' + (detail || 'Quando quiser usar a IA, toque em <b>Ligar modelo</b>.') +
@@ -895,6 +1110,9 @@ function checkStatus() {
     return r.json();
   }).then(function (s) {
     splashState = s;
+    // Modelo já ligado é reconhecido e reusado com o id que o Splash
+    // anuncia, nunca uma segunda cópia (Victor, 2026-12-11).
+    if (s.modelo) C.MODEL = s.modelo;
     online = !!s.modelo_pronto;
     modelOffBtn.disabled = false;
     modelOffBtn.textContent = s.ligado ? 'Desligar modelo' : 'Ligar modelo';
@@ -1054,7 +1272,7 @@ function runTool(tool) {
   if (tool.ferramenta === 'buscar_web') return callHelper('/api/buscar', { consulta: tool.consulta });
   if (tool.ferramenta === 'abrir_pagina') return callHelper('/api/abrir', { url: tool.url });
   if (tool.ferramenta === 'gerar_imagem_local') {
-    return callHelper('/api/midia/gerar-imagem', { cena: tool.consulta, formato: 'post', marca: marcaAtual })
+    return callHelper('/api/midia/gerar-imagem', { cena: tool.consulta, formato: marcaAtual === 'rabisco' ? 'reels' : 'post', marca: marcaAtual })
       .then(function (r) { return pollJob(r); });
   }
   return callHelper('/api/fotos', { consulta: tool.consulta });
@@ -1068,11 +1286,14 @@ function askOnce(messages, body) {
 
 function askSplash(messages, body) {
   var payload = {
-    model: C.MODEL, messages: messages, stream: true,
-    temperature: 0.35
+    model: (splashState && splashState.modelo) || C.MODEL,
+    messages: messages, stream: true,
+    temperature: 0.35, max_tokens: 4096
   };
   var full = '';
-  return fetch(C.SPLASH_URL + '/v1/chat/completions', {
+  // Pelo helper, não direto no Splash: usa o mesmo modelo já ligado,
+  // sem depender das origens que quem ligou o Splash liberou.
+  return fetch('/api/splash/chat', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload)
   }).then(function (r) {
@@ -1207,11 +1428,34 @@ function runTurn(text, anexos) {
       }
     }).catch(function () {});
   }).then(function () {
+    return fetch('/api/conhecimento/buscar?q=' + encodeURIComponent(text) + '&marca=' + encodeURIComponent(marcaAtual), { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (r) {
+        if (r && r.trechos && r.trechos.length) {
+          extras.push('CONHECIMENTO LOCAL RECUPERADO (obedeça antes de responder):\n' + r.trechos.map(function (t) {
+            return '- [' + t.fonte + ' · ' + t.titulo + '] ' + String(t.texto || '').replace(/\s+/g, ' ').slice(0, 700);
+          }).join('\n'));
+        }
+      }).catch(function () {});
+  }).then(function () {
+    if (!plan.resumoSemana) return null;
+    return fetch('/api/resumo-semana', { cache: 'no-store' }).then(function (r) { return r.json(); })
+      .then(function (r) {
+        if (r && r.estudos && r.estudos.length) {
+          studies = r.estudos;
+          extras.push('RESUMO DA SEMANA: use só estes estudos dos últimos 7 dias, manchetes mais fortes primeiro, uma tela por manchete ou capa-resumo, foto local distinta, texto dentro dos limites. Não entregue um estudo solto como se fosse o resumo.');
+          bubble('sys', 'Resumo da semana: ' + r.estudos.length + ' estudo(s) dos últimos 7 dias na mesa.');
+        }
+      }).catch(function () {});
+  }).then(function () {
+    var mem = [memoriaResumo, resumirConversa(history)].filter(Boolean).join('\n');
+    if (mem) extras.push('MEMÓRIA DA CONVERSA. A janela pode ter fechado; o fio não recomeça. Continue daqui, sem pedir para repetir o que já foi dito:\n' + mem);
+  }).then(function () {
     return loadArt(marcaAtual).then(function (cfg) { if (cfg) extras.push(C.artDirectionContext(cfg)); });
   }).then(function () {
     var lembra = text.match(/^\s*(?:lembra|anota|guarda)(?:\s+que)?\s+(.+)$/i);
     if (lembra) agentFetch('/api/agente/memoria', { preferencia: lembra[1] }).catch(function () {});
-    var messages = C.buildMessages(history, studies, extras, marcaAtual);
+    var messages = C.buildMessages(historicoEnxuto(history), studies, extras, marcaAtual);
     if (anexos && anexos.length) aplicarAnexos(messages, anexos);
     var body = bubble('assistant', '');
     body.classList.add('typing'); body.textContent = 'Pensando no seu Mac…';
@@ -1454,6 +1698,7 @@ function sendText(text) {
   history.push({ role: 'user', content: text + (anexos.length ? '\n[anexos: ' + anexos.map(function (a) { return a.nome; }).join(', ') + ']' : '') }); save();
   pend = []; renderBandeja();
   input.value = '';
+  try { localStorage.removeItem('chatLocal.rascunho'); } catch (e) {}
   var done = function () { busy = false; send.disabled = false; input.focus();
     if (statusTxt.textContent.indexOf('carregando') >= 0)
       statusTxt.textContent = 'Splash ligado · Qwen4 pronto'; };
@@ -1461,6 +1706,11 @@ function sendText(text) {
 }
 
 form.addEventListener('submit', function (e) { e.preventDefault(); sendText(input.value); });
+// Rascunho: o que você estava escrevendo não some se a janela fechar.
+try { input.value = localStorage.getItem('chatLocal.rascunho') || ''; } catch (e) {}
+input.addEventListener('input', function () {
+  try { localStorage.setItem('chatLocal.rascunho', input.value); } catch (e) {}
+});
 input.addEventListener('keydown', function (e) {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendText(input.value); }
 });
@@ -1471,7 +1721,15 @@ document.getElementById('chips').addEventListener('click', function (e) {
   sendText(texto);
 });
 document.getElementById('clear').onclick = function () {
-  history = []; save(); renderHistory();
+  var marcaLimpa = marcaAtual;
+  history = []; memoriaResumo = '';
+  gravarPorMarca(marcaLimpa, []);
+  save(true);
+  fetch('/api/conversa/limpar', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ marca: marcaLimpa })
+  }).catch(function () {});
+  renderHistory();
 };
 document.getElementById('back').onclick = function () { location.href = './'; };
 
@@ -1722,9 +1980,8 @@ setMarca(marcaAtual, false);
   });
 })();
 
-renderHistory();
-restaurarAposAtualizacao();
-checkStatus();
+carregarConversaSalva().then(function () { renderHistory(); ofertarContinuacao(); });
+restaurarAposAtualizacao();checkStatus();
 checkHelper();
 loadAgent();
 limparServiceWorkerVelho();
@@ -1733,6 +1990,56 @@ setInterval(loadAgent, 60000);
 setInterval(conferirVersaoApp, 8000);
 setInterval(tentarRecarregarApp, 3000);
 input.focus();
+})();
+</script>
+<script>
+/* Gaveta de ajustes: marca, rotina do Ême e atalhos ficam fora da conversa. */
+(function () {
+  var btn = document.getElementById('ajustesBtn');
+  var gav = document.getElementById('ajustes');
+  if (!btn || !gav) return;
+  function abrir(sim) {
+    gav.hidden = !sim;
+    btn.setAttribute('aria-expanded', sim ? 'true' : 'false');
+  }
+  var salvo = null;
+  try { salvo = localStorage.getItem('eme-ajustes'); } catch (e) {}
+  abrir(salvo === 'aberto');
+  btn.addEventListener('click', function () {
+    abrir(gav.hidden);
+    try { localStorage.setItem('eme-ajustes', gav.hidden ? 'fechado' : 'aberto'); } catch (e) {}
+  });
+})();
+</script>
+<script>
+(function(){'use strict';
+var etapa=document.getElementById('prodEtapa'),detalhe=document.getElementById('prodDetalhe'),
+tempo=document.getElementById('prodTempo'),quadros=document.getElementById('prodQuadros'),
+video=document.getElementById('prodVideo'),wrap=document.getElementById('prodBarraWrap'),barra=document.getElementById('prodBarra');
+var ultimo='';
+function render(p){
+ etapa.textContent=p.etapa||'Produzindo…';
+ detalhe.textContent=p.detalhe||'';
+ if(typeof p.progresso==='number'){wrap.style.display='block';barra.style.width=Math.max(0,Math.min(100,p.progresso))+'%';}
+ else{wrap.style.display='none';}
+ var chave=JSON.stringify([p.imagens||[],p.video||'']);
+ if(chave!==ultimo){ultimo=chave;quadros.innerHTML='';
+  (p.imagens||[]).forEach(function(src){var fig=document.createElement('figure');fig.style.cssText='margin:0;width:110px';
+   var img=document.createElement('img');img.src=src+'?t='+Date.now();img.style.cssText='width:110px;height:196px;object-fit:cover;border-radius:10px;display:block';
+   var cap=document.createElement('figcaption');cap.style.cssText='font-size:.75em;opacity:.75;margin-top:4px;text-align:center';
+   cap.textContent=src.split('/').pop().replace('producao-','').replace(/\.(png|jpg)$/,'');
+   fig.appendChild(img);fig.appendChild(cap);quadros.appendChild(fig);});
+  video.innerHTML='';
+  if(p.video){var v=document.createElement('video');v.src=p.video+'?t='+Date.now();
+   v.controls=true;v.loop=true;v.playsInline=true;v.style.cssText='width:min(300px,80vw);aspect-ratio:9/16;border-radius:14px;display:block';
+   video.appendChild(v);}}
+ if(p.iniciado_em){var seg=Math.max(0,Math.round(Date.now()/1000-p.iniciado_em));
+  tempo.textContent=(p.concluido?'pronto · ':'rodando há ')+Math.floor(seg/60)+'min '+(seg%60)+'s';}
+}
+function poll(){fetch('producao-atual.json?t='+Date.now(),{cache:'no-store'})
+ .then(function(r){return r.ok?r.json():null;}).then(function(p){if(p)render(p);})
+ .catch(function(){});}
+poll();setInterval(poll,2000);
 })();
 </script>
 </body>

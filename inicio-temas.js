@@ -99,7 +99,7 @@
     });
     window.addEventListener('hashchange', () => { if (active) { window.TNT_GATE_PENDING = false; hide(false); } });
     const h = (location.hash || '').replace(/^#\/?/, '');
-    if (!h && !location.search) show();
+    if (!h && !location.search) { /* v1.12: abre pelos dashboards (dash.js); tema troca pela barra do topo */ window.TNT_GATE_PENDING = false; }
     else window.TNT_GATE_PENDING = false;
   }
 

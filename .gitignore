@@ -1,3 +1,34 @@
 __pycache__/
 museu-vivo.jpg
 museu-vivo.mp4
+
+# backups e snapshots ficam fora do git (regra em backups/LEIA-ME.md)
+backups/
+*.bak
+*.bak-*
+
+# estado de execução, recriado pelo app (não é código)
+conversa-local.json
+memoria-conversa.md
+motores-atual.json
+motores-resultado.json
+motores-comando.json
+consumo-atual.json
+producao-atual.json
+producao-medida.json
+
+# mídia gerada; o original mora em ~/IA-Local/saidas
+*.png
+*.jpg
+*.jpeg
+*.mp4
+*.mov
+*.webm
+!assets/*.png
+!apple-touch-icon.png
+
+# saídas e experimentos de tela
+carrossel-semana-*/
+
+# link para projeto externo (não versionar)
+webdiet-voz

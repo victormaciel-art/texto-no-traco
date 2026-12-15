@@ -3,6 +3,29 @@
 (function () {
 'use strict';
 const $ = (s) => document.querySelector(s), $$ = (s) => Array.prototype.slice.call(document.querySelectorAll(s));
+// Diálogos próprios: a janela nativa do app da mesa (WKWebView) não trata confirm()/prompt()
+// e devolve "não" em silêncio, o que fazia o Publicar parar sem aviso. Estes rodam na própria página.
+const tntAsk = (msg, opt) => new Promise((resolve) => {
+  opt = opt || {};
+  const ov = document.createElement('div');
+  ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
+  ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(18,20,24,.55);display:flex;align-items:center;justify-content:center;padding:20px';
+  const box = document.createElement('div');
+  box.style.cssText = 'background:#fff;color:#121418;border-radius:20px;max-width:460px;width:100%;padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.35);font:500 16px/1.45 system-ui,sans-serif';
+  const p = document.createElement('div'); p.style.cssText = 'white-space:pre-wrap;margin-bottom:14px'; p.textContent = msg; box.appendChild(p);
+  let inp = null;
+  if (opt.input != null) { inp = document.createElement('textarea'); inp.value = opt.input; inp.rows = 3; inp.style.cssText = 'width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid #ccc;font:inherit;margin-bottom:14px'; box.appendChild(inp); }
+  const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap';
+  const done = (v) => { ov.remove(); resolve(v); };
+  const no = document.createElement('button'); no.type = 'button'; no.textContent = opt.no || 'Cancelar';
+  no.style.cssText = 'min-height:46px;padding:0 20px;border-radius:999px;border:1.5px solid #121418;background:#fff;color:#121418;font:700 15px system-ui';
+  const ok = document.createElement('button'); ok.type = 'button'; ok.textContent = opt.ok || 'Confirmar';
+  ok.style.cssText = 'min-height:46px;padding:0 20px;border-radius:999px;border:0;background:#121418;color:#C6F432;font:700 15px system-ui';
+  no.onclick = () => done(inp ? null : false); ok.onclick = () => done(inp ? inp.value : true);
+  row.appendChild(no); row.appendChild(ok); box.appendChild(row); ov.appendChild(box); document.body.appendChild(ov);
+  (inp || ok).focus();
+});
+window.TNTAsk = tntAsk;
 const toast = (m, ms, err) => { if (window.TNT && window.TNT.toast) window.TNT.toast(m, ms, err); };
 // Recarregar sozinho quando o app muda no disco: só com versão nova de
 // verdade e tela ociosa. Digitando, publicando ou exportando, espera.
@@ -159,7 +182,7 @@ const Gen = (function () {
   }
   const summary = (s) => String(s.titulo || s.numero || s.citacao || s.tag || '').replace(/\*/g, '').slice(0, 60);
   // ---- profundidade (v1.11): texto atrás/contornado ou dashboard, com foto + recorte gerados no Mac
-  const PROF_OPTS = [['', 'Normal (foto sem efeito)'], ['fundo', 'Texto atrás da pessoa'], ['contorno', 'Texto vazado atrás da pessoa'], ['hud', 'Dashboard de tecnologia']];
+  const PROF_OPTS = [['', 'Normal (foto sem efeito)'], ['auto', 'Automático (o motor decide)'], ['fundo', 'Texto atrás da pessoa'], ['contorno', 'Texto vazado atrás da pessoa'], ['hud', 'Dashboard de tecnologia']];
   const PROF_PRESETS = [['retrato', 'Pessoas / consultório'], ['objeto', 'Objeto em close'], ['flatlay', 'Mesa vista de cima'], ['ambiente', 'Ambiente']];
   let capaCena = '';
   async function gerarEditorial(cena, preset, onMsg) {
@@ -189,7 +212,8 @@ const Gen = (function () {
     const st = mk('div', 'note'); st.setAttribute('role', 'status');
     const wp = lab('Palavra grande (atrás da pessoa)', pal), wc = lab('Cena da foto', cena), wr = lab('Tipo de foto', pre);
     const info = () => {
-      const e = sel.value; wp.hidden = !e || e === 'hud';
+      const e = sel.value; wp.hidden = !e || e === 'hud'; wc.hidden = wr.hidden = btn.hidden = !e || e === 'auto';
+      if (e === 'auto') { st.textContent = (holder.profundidade && holder.profundidade.decisao) || 'Automático: o motor recorta a foto atual, escolhe a palavra da manchete e a posição. Pode escrever uma palavra para forçar.'; return; }
       st.textContent = !e ? '' : (pf.recorte_url || (holder.profundidade && holder.profundidade.recorte_url)) ? 'Foto com recorte pronta. Pode trocar a palavra ou gerar outra.' : 'Falta gerar a foto com recorte: sem ela a tela fica normal.';
     };
     const salvar = () => {
@@ -198,7 +222,7 @@ const Gen = (function () {
       else { holder.profundidade = Object.assign({}, holder.profundidade || {}, { estilo: e, palavra: pal.value.trim().toUpperCase().slice(0, 12) }); if (e === 'hud') delete holder.profundidade.palavra; }
       info(); schedule();
     };
-    sel.onchange = () => { salvar(); wc.hidden = wr.hidden = btn.hidden = !sel.value; };
+    sel.onchange = () => { salvar(); info(); if (sel.value === 'auto') { schedule(); [1800, 4500, 9000].forEach((t) => setTimeout(info, t)); } };
     pal.oninput = salvar;
     cena.oninput = () => setCena(cena.value);
     btn.onclick = async () => {
@@ -246,7 +270,7 @@ const Gen = (function () {
       card.querySelector('.t').onclick = () => { openIdx = openIdx === i ? -1 : i; cur = i + 1; buildSlides(); draw(); const c2 = $$('#gSlides .gsl')[i]; if (c2 && openIdx === i) c2.scrollIntoView({ block: 'nearest' }); };
       card.querySelector('[data-a=up]').onclick = () => { if (i > 0) { const a = spec.slides; [a[i - 1], a[i]] = [a[i], a[i - 1]]; openIdx = i - 1; cur = i; buildSlides(); schedule(); } };
       card.querySelector('[data-a=dn]').onclick = () => { const a = spec.slides; if (i < a.length - 1) { [a[i + 1], a[i]] = [a[i], a[i + 1]]; openIdx = i + 1; cur = i + 2; buildSlides(); schedule(); } };
-      card.querySelector('[data-a=rm]').onclick = () => { if (!confirm('Remover este slide?')) return; spec.slides.splice(i, 1); openIdx = -1; cur = Math.min(cur, spec.slides.length); buildSlides(); schedule(); };
+      card.querySelector('[data-a=rm]').onclick = async () => { if (!(await tntAsk('Remover este slide?', { ok: 'Remover' }))) return; spec.slides.splice(i, 1); openIdx = -1; cur = Math.min(cur, spec.slides.length); buildSlides(); schedule(); };
       box.appendChild(card);
     });
     if (!spec.slides.length) box.innerHTML = '<p class="note" style="margin:0 0 10px">Nenhum slide ainda. Adicione abaixo: a capa já é o primeiro.</p>';
@@ -368,14 +392,14 @@ const Gen = (function () {
     });
     return out;
   }
-  function preflight() {
+  async function preflight() {
     if (!String((spec.capa || {}).headline || '').trim()) { toast('escreva a manchete primeiro', 2800, true); cur = 0; showTab('texto'); window.scrollTo(0, 0); setTimeout(() => { try { $('#gHead').focus(); } catch (e) {} }, 80); return false; }
     const ph = placeholders();
-    if (ph.length && !confirm('Ainda há textos de modelo (' + ph.join(', ') + ').\nExportar mesmo assim?')) return false;
+    if (ph.length && !(await tntAsk('Ainda há textos de modelo (' + ph.join(', ') + ').\nExportar mesmo assim?', { ok: 'Exportar mesmo assim' }))) return false;
     return true;
   }
-  function loadExample() {
-    if (!livePristine()) { if (!confirm('Substituir o carrossel atual pelo exemplo?\nO atual fica guardado: dá para restaurar na tela inicial.')) return; saveStore(); stash(type); }
+  async function loadExample() {
+    if (!livePristine()) { if (!(await tntAsk('Substituir o carrossel atual pelo exemplo?\nO atual fica guardado: dá para restaurar na tela inicial.', { ok: 'Substituir' }))) return; saveStore(); stash(type); }
     const X = XT(), ex = X && X.meta && X.meta.example; // o tema protegido pode trazer o exemplo dele; sem ele, vale o WebDiet
     spec = Object.assign(defaults('carrossel'), clone(ex || EXAMPLE)); if (X && X.meta && X.meta.handle && legacyH(spec.handle)) spec.handle = X.meta.handle; spec.formato = 'post'; syncUI(); buildSlides(); jsonOut(); cur = 0; schedule(); toast('Exemplo carregado. Troque os textos e escolha uma foto na aba Foto.', 3600);
   }
@@ -388,7 +412,7 @@ const Gen = (function () {
   function closeSheet() { $('#gsheet').classList.remove('on'); $('#gGal').innerHTML = ''; $('#gDlLinks').innerHTML = ''; urls.forEach((u) => setTimeout(() => URL.revokeObjectURL(u), 60000)); urls = []; }
   let files = [];
   async function exportAll() {
-    if (!preflight()) return;
+    if (!(await preflight())) return;
     const btn = $('#gExport'); btn.disabled = true; const old = btn.textContent; btn.textContent = 'Gerando…';
     try {
       await WD.loadFonts(); outs = await WD.renderAll(exportSpec(), photo); blobs = [];
@@ -440,18 +464,23 @@ const Gen = (function () {
     if (o.checking) return 'checking';
     return 'connect';
   }
-  function publishButtonLabel(st, stage) {
+  // Conta de destino segue o tema da peça: Rabisco publica no
+  // @vicmartellacci, VivioMed no @vivio.med. WebDiet não tem conta
+  // própria: segue como sempre foi, na conta da VivioMed, nomeada no botão.
+  function contaDoTema(tema) { return tema === 'rabisco' ? 'vicmartellacci' : 'viviomed'; }
+  function publishButtonLabel(st, stage, handle) {
+    const onde = handle ? ' em ' + handle : ' no Instagram';
     return st === 'publishing' ? (stage || 'Publicando…')
-      : st === 'again' ? 'Publicar de novo'
+      : st === 'again' ? 'Publicar de novo' + onde
       : st === 'nopub' ? 'Publicar · sem permissão'
-      : st === 'nokey' ? 'Publicar · falta o convite'
-      : st === 'checking' ? 'Publicar no Instagram'
+      : st === 'nokey' ? 'Publicar · verificar conexão'
+      : st === 'checking' ? 'Publicar' + onde
       : st === 'connect' ? 'Publicar · conectar Instagram'
-      : 'Publicar no Instagram';
+      : 'Publicar' + onde;
   }
   function publishStateNow() {
     const Ig = window.TNTIg;
-    if (Ig && Ig.publishState) return Ig.publishState();
+    if (Ig && Ig.publishState) return Ig.publishState(contaDoTema(spec && spec.tema));
     return { connected: !!(Ig && Ig.isConnected()), hasKey: Ig && Ig.hasKey ? Ig.hasKey() : false,
       canPublish: null, checking: false };
   }
@@ -485,7 +514,7 @@ const Gen = (function () {
     const st = publishButtonState(Object.assign({}, ps, { published: !!(spec && spec.publicado), publishing }));
     b.hidden = false; // sempre visível, em qualquer estado
     b.disabled = st === 'publishing';
-    b.textContent = publishButtonLabel(st, publishStage);
+    b.textContent = publishButtonLabel(st, publishStage, ps.handle);
     b.title = st === 'nokey' ? 'Falta o convite neste aparelho. Toque para abrir a tela de conectar.'
       : st === 'connect' ? 'Instagram não conectado. Toque para conectar e publicar.'
       : st === 'nopub' ? 'Conectado, mas sem permissão de publicar. Toque para ver como liberar.'
@@ -504,12 +533,20 @@ const Gen = (function () {
     if (publishing || !spec) return;
     const ps = publishStateNow();
     const st = publishButtonState(Object.assign({}, ps, { published: !!spec.publicado, publishing }));
-    if (st === 'nokey') { goConnectInstagram('Falta o convite neste aparelho. Abra o link de convite do WebDiet (o mesmo do MCP) e volte aqui: o botão Publicar fica esperando.'); return; }
+    if (st === 'nokey') { goConnectInstagram('Para publicar pelo servidor, falta salvar a conexão neste aparelho. Produzir a peça não é bloqueado.'); return; }
     if (st === 'nopub') { goConnectInstagram('Conectado, mas sem permissão de publicar (instagram_content_publish). Na tela do Instagram está o caminho para liberar e reconectar.'); return; }
-    if (st === 'connect' || st === 'checking') { goConnectInstagram('Instagram não conectado ainda. Conecte nesta tela e volte: sua peça e a legenda ficam guardadas no editor.'); return; }
-    if (spec.publicado && !confirm('Este post já foi publicado. Publicar de novo, como um post novo?')) return;
+    if (st === 'connect' || st === 'checking') {
+      // Quem já está integrado não cai na tela de conectar por clicar
+      // antes da verificação terminar: espera o servidor responder.
+      if (window.TNTIg && window.TNTIg.check) { toast('Verificando a conexão…', 4000); await window.TNTIg.check(true); return publish(); }
+      goConnectInstagram('Instagram não conectado ainda. Conecte nesta tela e volte: sua peça e a legenda ficam guardadas no editor.'); return;
+    }
+    const conta = contaDoTema(spec.tema);
+    const handle = (window.TNTIg && window.TNTIg.handleOf) ? window.TNTIg.handleOf(conta) : '@vivio.med';
+    if (spec.publicado && !(await tntAsk('Este post já foi publicado. Publicar de novo, como um post novo?', { ok: 'Publicar de novo' }))) return;
+    if (!(await tntAsk('Publicar esta peça em ' + handle + '?\n\nConfira a arte e a legenda. Nada publica sem esse toque.', { ok: 'Publicar em ' + handle }))) return;
     if (!(typeof spec.legenda === 'string' && spec.legenda.trim()) &&
-        !confirm('Esta peça está sem legenda completa.\n\nPublicar só com a manchete e o subtítulo?')) return;
+        !(await tntAsk('Esta peça está sem legenda completa.\n\nPublicar só com a manchete e o subtítulo?', { ok: 'Publicar assim' }))) return;
     if (!preflight()) return;
     publishing = true; pubError = null; publishStage = 'Preparando as telas…'; syncPublish();
     const snap = { type, spec: clone(spec), photo }; // foto do clique: trocar de tela no meio não mistura projetos
@@ -519,7 +556,7 @@ const Gen = (function () {
       if (store[snap.type] && store[snap.type].spec) store[snap.type].spec.publicado = { post_url: postUrl, media_id: mediaId, at: Date.now() };
       if (type === snap.type && spec) spec.publicado = { post_url: postUrl, media_id: mediaId, at: Date.now() };
       saveStore();
-      toast('Publicado no Instagram ✓', 3600);
+      toast('Publicado em ' + handle + ' ✓', 3600);
     };
     try {
       await WD.loadFonts();
@@ -535,7 +572,7 @@ const Gen = (function () {
       const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 180000);
       let r = null, j = null;
       try {
-        r = await fetch(window.TNTIg.apiUrl('publish'), { method: 'POST', signal: ctl.signal, credentials: 'omit', body: fd, headers: window.TNTIg.authHeaders ? window.TNTIg.authHeaders() : {} });
+        r = await fetch(window.TNTIg.apiUrl('publish', conta), { method: 'POST', signal: ctl.signal, credentials: 'omit', body: fd, headers: window.TNTIg.authHeaders ? window.TNTIg.authHeaders() : {} });
         try { j = await r.json(); } catch (e) {}
       } catch (e) { r = null; }
       finally { clearTimeout(to); }
@@ -551,7 +588,7 @@ const Gen = (function () {
         let achado = null;
         for (let i = 0; i < 6 && !achado; i++) {
           if (i) await new Promise((res) => setTimeout(res, 5000));
-          try { achado = window.TNTIg.findPublished ? await window.TNTIg.findPublished(caption, startedAt) : null; } catch (e) {}
+          try { achado = window.TNTIg.findPublished ? await window.TNTIg.findPublished(caption, startedAt, conta) : null; } catch (e) {}
         }
         if (achado) markPublished(achado.permalink, achado.id);
         else {
@@ -665,7 +702,7 @@ const Gen = (function () {
     $('#gExample').onclick = loadExample;
     $$('#gTema button').forEach((b) => { b.onclick = () => setTema(b.dataset.v); });
     $('#gVmLock').onclick = () => window.TNTVault && window.TNTVault.lock();
-    $('#gNovo').onclick = () => { if (!livePristine()) { if (!confirm('Recomeçar do zero?\nA versão atual fica guardada: dá para restaurar na tela inicial.')) return; saveStore(); stash(type); } spec = defaults(type); applyUnlockedToNew(); photo = null; photoSrc = ''; savePhoto(); $('#gRes').innerHTML = ''; $('#gBuscaSt').textContent = ''; cur = 0; openIdx = -1; syncUI(); buildSlides(); saveStore(); showTab('texto'); };
+    $('#gNovo').onclick = async () => { if (!livePristine()) { if (!(await tntAsk('Recomeçar do zero?\nA versão atual fica guardada: dá para restaurar na tela inicial.', { ok: 'Recomeçar' }))) return; saveStore(); stash(type); } spec = defaults(type); applyUnlockedToNew(); photo = null; photoSrc = ''; savePhoto(); $('#gRes').innerHTML = ''; $('#gBuscaSt').textContent = ''; cur = 0; openIdx = -1; syncUI(); buildSlides(); saveStore(); showTab('texto'); };
     $$('[data-gnext]').forEach((b) => { b.onclick = () => { let n = b.dataset.gnext; if (n === 'NEXT') n = type === 'carrossel' ? 'slides' : 'estilo'; showTab(n); window.scrollTo(0, 0); }; });
     $('#gExport').onclick = exportAll; $('#gShare').onclick = share; $('#gSheetClose').onclick = closeSheet;
     $('#gPublish').onclick = publish;
@@ -693,16 +730,14 @@ const Gen = (function () {
     ocupadoParaAtualizar: () => publishing || asking };
 })();
 
-// ------------------------------------------------------------ v1.6 · conectar com a IA (#conectar) e convite (#convite=<chave>)
+// ------------------------------------------------------------ Produção local (#conectar) e convite (#convite=<chave>)
+// v1.15: sem instruções de conector/MCP. O convite guardado aqui serve só
+// para o app verificar e publicar nas contas do Instagram, com o ok do Victor.
 const Conn = (function () {
   const KEYK = 'wd.mcp.convite', BASE = 'https://webdiet-mcp.vmartellacci.workers.dev/mcp/';
   const OK = /^[A-Za-z0-9_-]{16,128}$/;
-  let shown = false, tab = 'claude';
   const key = () => { try { const k = localStorage.getItem(KEYK) || ''; return OK.test(k) ? k : ''; } catch (e) { return ''; } };
   const url = () => (key() ? BASE + key() : '');
-  const masked = () => { const k = key(); return k ? BASE + '•'.repeat(10) + k.slice(-4) : ''; };
-  // "Ligado" só vale com verificação real e recente: o resultado do último teste fica
-  // guardado com carimbo de tempo (10 min). Sem teste, o estado é neutro; falha, nunca "ligado".
   const PINGK = 'wd.mcp.ping.v1', PING_TTL = 10 * 60 * 1000, PING_TIMEOUT = 8000;
   let lastPing = null, pinging = false, lastAutoAt = 0, pingMsg = null;
   try { const p = JSON.parse(localStorage.getItem(PINGK) || 'null'); if (p && typeof p.st === 'string' && typeof p.at === 'number') lastPing = p; } catch (e) {}
@@ -717,16 +752,16 @@ const Conn = (function () {
     return 'ready';
   }
   const STATUS_TEXT = {
-    off: ['MCP desligado — falta o convite', 'Abra o link de convite neste aparelho para ligar.'],
-    ready: ['Endereço pronto — toque em Testar conexão', 'O convite está guardado aqui. O teste confirma se o servidor responde.'],
-    checking: ['Verificando a conexão…', 'Aguarde um instante.'],
-    on: ['MCP ligado — servidor respondendo ✓', 'O servidor respondeu ao teste. Pronto para usar.'],
-    fail: ['MCP não respondeu', ''], // o subtítulo é a mensagem do teste
+    off: ['Produção local pronta', 'Produzir não depende de convite. Publicar pede o convite salvo neste aparelho.'],
+    ready: ['Produção local pronta', 'Convite guardado aqui. Toque em Testar publicação para confirmar.'],
+    checking: ['Verificando a publicação…', 'Aguarde um instante.'],
+    on: ['Produção local pronta ✓', 'Publicação verificada. Tema VivioMed sempre; outro tema só se você pedir.'],
+    fail: ['Produção local pronta', ''], // o subtítulo é a mensagem do teste
   };
-  function pingText(r) { // nunca inclui a chave nem o endereço
+  function pingText(r) { // nunca inclui a chave
     switch (r && r.st) {
-      case 'ok': return 'Servidor respondendo ✓ — pronto para usar';
-      case 'badkey': return 'A chave não foi aceita pelo servidor. Abra o link de convite de novo para gerar outro endereço.';
+      case 'ok': return 'Publicação respondendo ✓ — pronto para publicar com o seu ok';
+      case 'badkey': return 'O convite não foi aceito. Salve um convite novo em Integrar Instagram.';
       case 'ratelimit': return 'O servidor pediu uma pausa (muitas chamadas). Espere um minuto e tente de novo.';
       case 'http': return 'O servidor respondeu com erro (HTTP ' + (r.code || '?') + '). Tente de novo.';
       case 'badreply': return 'O servidor respondeu, mas a resposta não veio como esperado. Tente de novo.';
@@ -734,17 +769,13 @@ const Conn = (function () {
       default: return 'Não consegui alcançar o servidor. Confira a rede e tente de novo.';
     }
   }
-  // Checagem real: um POST JSON-RPC initialize no servidor Streamable HTTP. Um GET simples
-  // não basta (o Worker devolve 405 para GET mesmo saudável). CORS: o Worker libera '*' e
-  // responde o preflight OPTIONS; a chave vai no caminho da URL (é o desenho do MCP) e nunca
-  // aparece na tela nem nos textos do resultado.
   async function pingServer() {
     const u = url(); if (!u) return { st: 'nokey', at: Date.now() };
     const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), PING_TIMEOUT);
     try {
       const r = await fetch(u, { method: 'POST', signal: ctl.signal, credentials: 'omit',
         headers: { 'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream', 'Mcp-Protocol-Version': '2025-03-26' },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'texto-no-traco', version: '1.7' } } }) });
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'texto-no-traco', version: '1.15' } } }) });
       if (r.status === 401) return { st: 'badkey', at: Date.now() };
       if (r.status === 429) return { st: 'ratelimit', at: Date.now() };
       if (!r.ok) return { st: 'http', code: r.status, at: Date.now() };
@@ -767,11 +798,13 @@ const Conn = (function () {
     const el = $('#cPingResult');
     if (el) {
       if (!pingMsg) { el.hidden = true; el.textContent = ''; el.className = 'cping'; }
-      else if (pingMsg.st === 'testing') { el.hidden = false; el.textContent = 'Testando a conexão…'; el.className = 'cping'; }
+      else if (pingMsg.st === 'testing') { el.hidden = false; el.textContent = 'Testando a publicação…'; el.className = 'cping'; }
       else { el.hidden = false; el.textContent = pingText(pingMsg); el.className = 'cping ' + (pingMsg.st === 'ok' ? 'ok' : 'err'); }
     }
+    const need = $('#cNeed'); if (need) need.hidden = has;
+    const forget = $('#cForget'); if (forget) forget.hidden = !has;
   }
-  function syncCard() { // o selo do cartão da tela inicial segue a mesma regra: "Ligado" só com teste recente
+  function syncCard() {
     const b = $('#connState'); if (!b) return;
     if (!key()) { b.hidden = true; return; }
     const on = freshOk(lastPing, Date.now());
@@ -788,85 +821,20 @@ const Conn = (function () {
     const m = String(hash || '').match(/^#\/?convite=([^&?#]*)/); if (!m) return false;
     const k = decodeURIComponent(m[1] || '').trim();
     try { history.replaceState(null, '', location.pathname + '#conectar'); } catch (e) {}
-    if (OK.test(k)) { try { localStorage.setItem(KEYK, k); } catch (e) {} clearPing(); toast('Convite guardado neste aparelho. Agora é só conectar.', 3600); }
+    if (OK.test(k)) { try { localStorage.setItem(KEYK, k); } catch (e) {} clearPing(); toast('Convite guardado neste aparelho. Publicação liberada com o seu ok.', 3600); }
     else toast('Este convite não é válido. Peça um novo ao Victor.', 5000, true);
     return true;
   }
-  async function copy(text, msg) {
-    if (!text) { toast('Abra primeiro o link de convite neste aparelho.', 3600, true); return; }
-    let ok = false;
-    try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
-      try { const t = document.createElement('textarea'); t.value = text; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select(); ok = document.execCommand('copy'); t.remove(); } catch (e2) {}
-    }
-    toast(ok ? msg : 'Não consegui copiar: toque e segure para copiar manualmente.', ok ? 2600 : 4200, !ok);
-  }
-  const TEST = 'O tema é VivioMed, sempre — só outro tema se eu pedir. Quando o tema é VivioMed, não pergunte as regras da marca: a identidade VivioMed é aplicada pelo app; escreva só o conteúdo com tema viviomed, sem @webdiet.com.br nem #webdiet. Antes de gerar, me pergunte: qual tipo de post — carrossel científico, post com cartão ou texto no traço — e o visual — layout (Sobre a foto, Cartão, Faixa ou Tipográfico), variante (Grafite, Lima, Verde ou Claro) e formato (Post 1080×1350 ou Story 1080×1920; Quadrado 1080×1080 só no texto no traço). Se eu não escolher o visual, varie a cada post, sem repetir o mesmo combo. E intercale o tipo de post: nunca o mesmo tipo duas vezes seguidas — a rotação é carrossel → cartão → texto → carrossel; sugira um tipo diferente do último e respeite se eu escolher outro. Só depois da minha resposta, use o conector WebDiet: busque estudos recentes (últimos 12 meses) sobre creatina em idosos, escolha o de desenho mais forte, leia o artigo e faça o post no tipo que eu escolher, no tema VivioMed (só outro se eu pedir). Me diga qual estudo escolheu e por quê, e me devolva o link do app e a legenda. Regras de refinamento: a foto tem que combinar com a população do estudo (ex.: idosos para estudo com 60+), com o rosto visível e sem segunda pessoa na borda; o crédito CC BY aparece também na capa; no slide de dados as barras são proporcionais aos valores e o destaque é por cor, nunca por comprimento; o texto de cada slide tem que caber nos limites e o slide de texto sem foto distribui o conteúdo na altura, sem deixar a metade de baixo vazia.';
-  const museAsk = () => 'Create a Custom Connector for a new remote MCP server, then connect to it:\nName: WebDiet\nTransport: remote streamable HTTP\nURL: ' + (url() || '<cole aqui o seu endereço>') + '\nAuth: none (the key is already in the URL)';
-  const MUSE_B = 'Você é editor de posts científicos para Instagram (nutrição e endocrinologia). O tema é VivioMed, sempre — só outro tema se eu pedir. Quando o tema é VivioMed, não pergunte as regras da marca: a identidade VivioMed é aplicada pelo app; escreva só o conteúdo com tema viviomed, sem @webdiet.com.br nem #webdiet. Antes de escrever qualquer coisa, me pergunte: qual tipo de post — carrossel científico, post com cartão ou texto no traço — e o visual — layout (Sobre a foto, Cartão, Faixa ou Tipográfico), variante (Grafite, Lima, Verde ou Claro) e formato (Post 1080×1350 ou Story 1080×1920; Quadrado 1080×1080 só no texto no traço). Se eu não escolher o visual, varie a cada post, sem repetir o mesmo combo. Intercale o tipo de post: nunca o mesmo tipo duas vezes seguidas — a rotação é carrossel → cartão → texto → carrossel; sugira um tipo diferente do último e respeite se eu escolher outro. Só depois da minha resposta, leia o artigo que vou colar e escreva, em português do Brasil e sem inventar números, um post em JSON exatamente num destes formatos (responda só o JSON; use no campo "tema" ou "theme" "viviomed", só outro se eu pedir).\n\nVarie o visual a cada post (nunca o combo padrão sobre/grafite/post): layout "sobre" | "cartao" | "faixa" | "tipografico", swatch "grafite" | "lima" | "verde" | "claro", formato "post" | "story", miolo "claro" | "escuro". No texto: layout "sobre" | "cartao" | "faixa" | "limpo", variante igual ao swatch, formato "story" | "post" | "square".\n\nRefinamento: a foto tem que combinar com a população do estudo (ex.: idosos para estudo com 60+), com o rosto visível e sem segunda pessoa na borda; o crédito CC BY vai também na capa ("creditoNaArte": true); no slide de dados as barras são proporcionais aos valores e o destaque é por cor, nunca por comprimento; o texto de cada slide tem que caber nos limites e o slide de texto sem foto distribui o conteúdo na altura, sem deixar a metade de baixo vazia.\n\nCARROSSEL:\n' +
-    '{"tipo":"carrossel","tema":"viviomed","estilo":"ofit","layout":"sobre","swatch":"grafite","miolo":"escuro","formato":"post","textoModo":"auto","capa":{"tag":"Estudo · Revista Ano","headline":"Manchete curta com a *palavra-chave* entre asteriscos (até 75 caracteres)","sub":"Uma linha de apoio (até 110)"},' +
-    '"slides":[{"tipo":"texto","tag":"O achado","titulo":"Título (até 70)","corpo":"O que o estudo fez e achou (até 380)"},' +
-    '{"tipo":"dado","tag":"Os números","numero":"1,09 kg","rotulo":"O que o número mede (até 80)","barras":[{"rotulo":"Grupo A","valor":12},{"rotulo":"Grupo B","valor":4}],"corpo":"Contexto curto (até 220)"},' +
-    '{"tipo":"lista","tag":"Na prática","titulo":"O que muda (até 50)","itens":["3 a 5 itens de até 95 caracteres"]},' +
-    '{"tipo":"fonte","tag":"Fonte","titulo":"Fonte e limites","citacao":"Autor et al. Revista. Ano. doi:…","limites":["2 a 4 limitações do estudo"],"cta":"Salve para consultar depois"}]}\n\nCARTÃO (só a capa, sem slides):\n' +
-    '{"tipo":"cartao","tema":"viviomed","estilo":"ofit","layout":"cartao","swatch":"grafite","formato":"post","capa":{"tag":"Estudo · Revista Ano","headline":"Manchete curta com a *palavra-chave* entre asteriscos (até 95 caracteres)","sub":"Uma linha de apoio (até 110)"}}\n\nTEXTO NO TRAÇO (uma frase curta com o achado do artigo, sem números inventados):\n' +
-    '{"tipo":"texto","text":"a frase (até 220 caracteres)","theme":"viviomed","variant":"grafite","layout":"sobre","mode":"block","format":"post"}\n\nArtigo:';
-  const code = () => 'claude mcp add --transport http webdiet ' + (url() || '<seu endereço>');
-  function setTab(t) {
-    tab = t;
-    $$('.ctabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.c === t)));
-    $$('.cpanel').forEach((p) => { p.hidden = p.dataset.p !== t; });
-  }
-  // v1.8 · motor de imagens (PC do Victor): ligado → a IA devolve as artes finais; desligado → só o link.
-  // Lê o /motor/status público (sem chave, sem dados sensíveis), no máximo a cada 60 s.
-  let motorAt = 0, motorSt = null;
-  async function motorLine(force) {
-    const el = $('#cMotor'); if (!el) return;
-    const paint = () => { if (!motorSt) { el.hidden = true; return; } el.hidden = false;
-      el.textContent = motorSt.online ? 'Motor de imagens ligado ✓ — a IA devolve as artes finais (JPEG 1080) junto com o link.' : 'Motor de imagens desligado — a IA devolve o link e o post é desenhado aqui no navegador.'; };
-    paint();
-    if (!force && Date.now() - motorAt < 60000) return;
-    motorAt = Date.now();
-    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 6000);
-    try { const r = await fetch(BASE.replace(/\/mcp\/$/, '') + '/motor/status', { signal: ctl.signal, credentials: 'omit' }); if (r.ok) { const j = await r.json(); motorSt = { online: !!j.online }; } }
-    catch (e) {} finally { clearTimeout(to); }
-    paint();
-  }
   function render() {
-    const u = url();
-    $('#cNeed').hidden = !!u; $('#cHave').hidden = !u; $('#cForget').hidden = !u;
-    $('#cUrl').textContent = u ? (shown ? u : masked()) : '';
-    $('#cShow').textContent = shown ? 'Ocultar' : 'Mostrar';
-    const cl = $('#cClaude'), cu = $('#cCursor');
-    if (u) {
-      cl.href = 'https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=WebDiet&connectorUrl=' + encodeURIComponent(u);
-      cu.href = 'cursor://anysphere.cursor-deeplink/mcp/install?name=webdiet&config=' + encodeURIComponent(btoa(JSON.stringify({ url: u })));
-    } else { cl.href = 'https://claude.ai/customize/connectors'; cu.href = '#'; }
-    cl.setAttribute('aria-disabled', String(!u)); cu.setAttribute('aria-disabled', String(!u));
-    $('#cCode').textContent = u ? 'claude mcp add --transport http webdiet ' + (shown ? u : masked()) : code();
     renderStatus(); syncCard();
-    // Com convite guardado, a tela testa sozinha e mostra o estado real; o botão é para testar de novo.
-    if (u && !pinging && !freshOk(lastPing, Date.now()) && Date.now() - lastAutoAt > 60000) testPing(false);
-    setTab(tab);
-    motorLine();
+    if (url() && !pinging && !freshOk(lastPing, Date.now()) && Date.now() - lastAutoAt > 60000) testPing(false);
   }
   let wired = false;
   function wire() {
     if (wired) return; wired = true;
-    $$('.ctabs button').forEach((b) => { b.onclick = () => setTab(b.dataset.c); });
-    $('#cCopy').onclick = () => copy(url(), 'Endereço copiado. Cole na sua IA.');
-    $('#cShow').onclick = () => { shown = !shown; render(); };
-    $('#cTest').onclick = () => copy(TEST, 'Prompt copiado. Cole numa conversa nova com o WebDiet ligado.');
-    $('#cPing').onclick = () => testPing(true);
-    $('#cForget').onclick = () => { if (!confirm('Remover o convite deste aparelho? Para voltar, abra o link de convite de novo.')) return; try { localStorage.removeItem(KEYK); } catch (e) {} clearPing(); shown = false; render(); toast('Convite removido deste aparelho', 2400); };
-    $('#cClaude').addEventListener('click', (e) => { if (!url()) { e.preventDefault(); toast('Abra primeiro o link de convite neste aparelho.', 3600, true); } });
-    $('#cCursor').addEventListener('click', (e) => { if (!url()) { e.preventDefault(); toast('Abra primeiro o link de convite neste aparelho.', 3600, true); } });
-    $$('[data-copy]').forEach((b) => { b.onclick = () => {
-      const w = b.dataset.copy;
-      if (w === 'url') copy(url(), 'Endereço copiado. Agora abra o passo 2.');
-      else if (w === 'muse') copy(url() ? museAsk() : '', 'Pedido copiado. Cole numa conversa com o Muse.');
-      else if (w === 'muse-b') copy(MUSE_B, 'Prompt copiado. Cole na IA e, embaixo, o artigo.');
-      else if (w === 'code') copy(url() ? code() : '', 'Comando copiado.');
-    }; });
+    const ping = $('#cPing'); if (ping) ping.onclick = () => testPing(true);
+    const forget = $('#cForget');
+    if (forget) forget.onclick = () => { try { localStorage.removeItem(KEYK); } catch (e) {} clearPing(); render(); toast('Convite removido deste aparelho. Para voltar, salve o convite em Integrar Instagram.', 3600); };
   }
   return { takeInvite, render: () => { wire(); render(); }, hasKey: () => !!key(), syncCard, ping: testPing, pingText, statusOf };
 })();
@@ -875,24 +843,37 @@ const Conn = (function () {
 const Ig = (function () {
   const PUBLIC_ORIGIN = 'https://webdiet-mcp.vmartellacci.workers.dev';
   const CHECK_TIMEOUT = 8000, AUTO_MIN = 60 * 1000;
-  let checking = false, lastCheck = 0, last = null; // last: {connected, username} | {connected:false, failed:true}
+  // Duas contas no mesmo servidor (2026-12-13): VivioMed e Rabisco.
+  const CONTAS = {
+    viviomed: { handle: '@vivio.med', rotulo: 'VivioMed' },
+    vicmartellacci: { handle: '@vicmartellacci', rotulo: 'Rabisco' },
+  };
+  const contaOk = (c) => CONTAS[c] ? c : 'viviomed';
+  let checking = false, lastCheck = 0;
+  let last = null; // compat: estado da conta em foco na tela
+  const estado = { viviomed: null, vicmartellacci: null };
+  const feeds = { viviomed: null, vicmartellacci: null };
+  let foco = 'viviomed'; // conta mostrada no perfil/grade da tela Conectar
   // A base do Worker é a mesma do MCP: o endereço guardado no aparelho é do
   // mesmo Worker; sem ele, vale a origem pública. Nada de segredo aqui.
   const workerOrigin = () => {
     try { const k = localStorage.getItem('wd.mcp.convite'); if (k) return new URL(PUBLIC_ORIGIN + '/mcp/' + k).origin; } catch (e) {}
     return PUBLIC_ORIGIN;
   };
-  const isConnected = () => !!(last && last.connected);
+  const isConnected = (conta) => !!(estado[contaOk(conta)] && estado[contaOk(conta)].connected);
   // App local (127.0.0.1): o navegador não chama o Worker direto (CORS só
   // libera a origem pública — era o "Failed to fetch"). As chamadas vão
   // pelo proxy do helper, /api/instagram/*. Fora do local, direto no Worker.
   // O link Conectar continua navegação pro Worker, sem proxy.
   function igApiUrl(hostname, rota, worker) {
-    return /^(127\.0\.0\.1|localhost|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3})$/.test(hostname || '')
+    // App da mesa (janela própria) pode abrir sem hostname: aí a rota é o
+    // ajudante local absoluto, senão a chamada cai no Worker e o CORS barra.
+    if (!hostname) return 'http://127.0.0.1:8765/api/instagram/' + rota;
+    return /^(127\.0\.0\.1|localhost|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3})$/.test(hostname)
       ? '/api/instagram/' + rota
       : worker + '/instagram/' + rota;
   }
-  const apiUrl = (rota) => igApiUrl(location.hostname, rota, workerOrigin());
+  const apiUrl = (rota, conta) => igApiUrl(location.hostname, rota, workerOrigin()) + '?conta=' + contaOk(conta);
   // Erro de rede nunca aparece cru ("Failed to fetch"): vira português claro.
   function mensagemErroRede(e, fallback) {
     if (e && e.name === 'AbortError') return 'O servidor demorou para responder. Tente de novo.';
@@ -907,15 +888,15 @@ const Ig = (function () {
   const igKey = () => { try { const k = localStorage.getItem('wd.mcp.convite') || ''; return KEY_OK.test(k) ? k : ''; } catch (e) { return ''; } };
   const hasKey = () => !!igKey();
   const authHeaders = (extra) => Object.assign({}, extra || {}, igKey() ? { Authorization: 'Bearer ' + igKey() } : {});
-  const NOKEY_MSG = 'Falta o convite neste aparelho. Abra o link de convite do WebDiet (o mesmo do MCP) e tente de novo.';
+  const NOKEY_MSG = 'Para publicar pelo servidor, falta salvar a conexão neste aparelho. Produzir não é bloqueado.';
   const BADKEY_MSG = 'O convite deste aparelho não vale mais. Abra o link de convite novo do WebDiet e tente de novo.';
   // ---- aba Instagram: perfil + últimos posts, de verdade, do Worker /instagram/feed
-  let feedLoading = false, lastFeedAt = 0, lastFeed = null; // null = nunca carregado; {failed:true} | {connected, profile, media}
-  async function fetchFeed() {
+  const feedLoading = {}; const lastFeedAt = { viviomed: 0, vicmartellacci: 0 };
+  async function fetchFeed(conta) { conta = contaOk(conta);
     const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), CHECK_TIMEOUT);
     try {
       if (!hasKey()) return { failed: true, nokey: true };
-      const r = await fetch(apiUrl('feed'), { method: 'GET', signal: ctl.signal, credentials: 'omit', headers: authHeaders() });
+      const r = await fetch(apiUrl('feed', conta), { method: 'GET', signal: ctl.signal, credentials: 'omit', headers: authHeaders() });
       if (r.status === 401) return { failed: true, nokey: true };
       if (!r.ok) return { failed: true };
       const j = await r.json();
@@ -926,8 +907,8 @@ const Ig = (function () {
   }
   // Resposta do publish perdida: o post pode ter saído mesmo assim.
   // Procura no feed um post recente com a mesma legenda (primeira linha).
-  async function findPublished(caption, sinceMs) {
-    const feed = await fetchFeed();
+  async function findPublished(caption, sinceMs, conta) {
+    const feed = await fetchFeed(conta);
     if (!feed || !feed.connected || !Array.isArray(feed.media)) return null;
     const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
     const key = norm(String(caption || '').split('\n')[0]).slice(0, 60);
@@ -937,7 +918,7 @@ const Ig = (function () {
       return norm(m.caption).startsWith(key) && (!sinceMs || !t || t >= sinceMs - 120000);
     }) || null;
   }
-  function drawFeed() {
+  function drawFeed() { const lastFeed = feeds[foco];
     const prof = $('#igProfile'), note = $('#igFeedNote'), grid = $('#igGrid');
     if (!prof || !grid) return;
     if (!lastFeed) { prof.hidden = true; if (grid) grid.innerHTML = ''; if (note) note.hidden = true; return; }
@@ -973,18 +954,54 @@ const Ig = (function () {
     });
     if (note) { if (!(lastFeed.media || []).length) { note.hidden = false; note.textContent = 'Nenhum post publicado ainda.'; } else note.hidden = true; }
   }
+  // ---- painel analítico (leitura): alcance, visitas, engajamento e top posts da conta em foco
+  const insights = { viviomed: null, vicmartellacci: null }; const insLoading = {}; const insAt = { viviomed: 0, vicmartellacci: 0 };
+  async function fetchInsights(conta) { conta = contaOk(conta);
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 20000);
+    try {
+      if (!hasKey()) return { failed: true };
+      const r = await fetch(apiUrl('insights', conta), { method: 'GET', signal: ctl.signal, credentials: 'omit', headers: authHeaders() });
+      if (!r.ok) return { failed: true };
+      const j = await r.json(); return j && j.connected ? j : { failed: true };
+    } catch (e) { return { failed: true }; } finally { clearTimeout(to); }
+  }
+  async function loadInsights(force, conta) { conta = contaOk(conta || foco);
+    if (insLoading[conta] || !isConnected(conta)) return;
+    if (!force && insights[conta] && Date.now() - insAt[conta] < 5 * 60 * 1000) return;
+    insLoading[conta] = true; insights[conta] = await fetchInsights(conta); insLoading[conta] = false; insAt[conta] = Date.now(); drawPanel();
+  }
+  function drawPanel() {
+    const box = $('#igPanel'); if (!box) return;
+    const I = insights[foco], F = feeds[foco];
+    if (!I || I.failed) { box.hidden = !I; if (I) { $('#igKpis').innerHTML = ''; $('#igBars').innerHTML = ''; $('#igTop').textContent = 'Não consegui carregar as métricas agora. Toque em Verificar de novo.'; } return; }
+    box.hidden = false;
+    const n = (v) => (typeof v === 'number' ? v.toLocaleString('pt-BR') : '–');
+    const t = I.total7 || {}, p = (F && F.profile) || {};
+    const k = [['Seguidores', p.followers_count], ['Alcance · 7 dias', t.reach], ['Visitas ao perfil', t.profile_views], ['Contas engajadas', t.accounts_engaged]];
+    $('#igKpis').innerHTML = k.map((x) => '<div class="igkpi"><span>' + x[0] + '</span><b>' + n(x[1]) + '</b></div>').join('');
+    const d = Array.isArray(I.alcance_dia) ? I.alcance_dia : [], mx = Math.max(1, ...d.map((x) => x.v || 0));
+    $('#igBars').innerHTML = d.map((x) => '<i title="' + String(x.d).slice(5).split('-').reverse().join('/') + ': ' + n(x.v) + '" style="height:' + Math.max(2, Math.round((x.v || 0) / mx * 100)) + '%"><em>' + String(x.d).slice(8) + '</em></i>').join('');
+    const pi = I.posts_insights || {}, media = (F && F.media) || [];
+    const top = media.filter((m) => pi[m.id]).sort((a, b) => (pi[b.id].reach || 0) - (pi[a.id].reach || 0)).slice(0, 3);
+    const tp = $('#igTop'); tp.innerHTML = '';
+    if (!top.length) tp.textContent = 'Sem dados de posts ainda.';
+    top.forEach((m) => { const a = document.createElement('a'); a.href = /^https:\/\//.test(m.permalink || '') ? m.permalink : '#'; a.target = '_blank'; a.rel = 'noopener';
+      const x = pi[m.id]; const l = document.createElement('span'); l.textContent = (m.caption || '(sem legenda)').split('\n')[0].slice(0, 60);
+      const r = document.createElement('span'); r.textContent = n(x.reach) + ' alcance · ' + (x.saved || 0) + ' salvos · ' + (x.shares || 0) + ' env.'; a.appendChild(l); a.appendChild(r); tp.appendChild(a); });
+  }
+  function pickConta(conta) { foco = contaOk(conta); renderContas(); drawFeed(); drawPanel(); if (isConnected(foco)) { loadFeed(false, foco).then(() => loadInsights(false, foco)); } }
   // Apagar post publicado, pela nossa API (Worker /instagram/delete).
   // Confirmação sempre: vai para Excluídos recentes do Instagram (30 dias).
   let deleting = false;
   async function deletePost(m, btn) {
     if (deleting || !m || !m.id) return;
-    const label = (m.caption || '').split('\n')[0].slice(0, 60);
-    if (!confirm('Apagar este post da @' + ((lastFeed && lastFeed.profile && lastFeed.profile.username) || 'vivio.med') + '?' +
-      (label ? '\n\n“' + label + '”' : '') + '\n\nEle sai do feed e fica 30 dias em Excluídos recentes do Instagram.')) return;
+    const label = (m.caption || '').split('\n')[0].slice(0, 60); const contaDel = foco;
+    if (!(await tntAsk('Apagar este post de ' + CONTAS[contaDel].handle + '?' +
+      (label ? '\n\n“' + label + '”' : '') + '\n\nEle sai do feed e fica 30 dias em Excluídos recentes do Instagram.', { ok: 'Apagar' }))) return;
     if (!hasKey()) { toast(NOKEY_MSG, 6000, true); return; }
     deleting = true; if (btn) { btn.disabled = true; btn.textContent = 'Apagando…'; }
     try {
-      const r = await fetch(apiUrl('delete'), {
+      const r = await fetch(apiUrl('delete', contaDel), {
         method: 'POST', credentials: 'omit', headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ media_id: String(m.id) }),
       });
@@ -992,46 +1009,49 @@ const Ig = (function () {
       if (r.status === 401) throw new Error(BADKEY_MSG);
       if (!r.ok || !j || !j.deleted) throw new Error((j && j.error) || 'Não consegui apagar o post. Confira a conexão e tente de novo.');
       toast('Post apagado ✓', 3600);
-      await loadFeed(true);
+      await loadFeed(true, contaDel);
     } catch (e) {
       toast(mensagemErroRede(e, 'Não consegui apagar o post.'), 6000, true);
       if (btn) { btn.disabled = false; btn.textContent = 'Apagar'; }
     }
     deleting = false;
   }
-  async function loadFeed(force) {
-    if (feedLoading || !isConnected()) return lastFeed;
-    if (!force && Date.now() - lastFeedAt < AUTO_MIN && lastFeed) return lastFeed;
-    feedLoading = true;
-    try { lastFeed = await fetchFeed(); } catch (e) { lastFeed = { failed: true }; }
-    feedLoading = false; lastFeedAt = Date.now(); drawFeed();
-    return lastFeed;
+  async function loadFeed(force, conta) {
+    conta = contaOk(conta || foco);
+    if (feedLoading[conta] || !isConnected(conta)) return feeds[conta];
+    if (!force && Date.now() - lastFeedAt[conta] < AUTO_MIN && feeds[conta]) return feeds[conta];
+    feedLoading[conta] = true;
+    try { feeds[conta] = await fetchFeed(conta); } catch (e) { feeds[conta] = { failed: true }; }
+    feedLoading[conta] = false; lastFeedAt[conta] = Date.now(); drawFeed(); renderContas(); drawPanel(); loadInsights(false, conta);
+    return feeds[conta];
   }
   // 'nopub': conectado, mas o token não tem a permissão de publicar
   // (instagram_content_publish fora da configuração do Login para Empresas).
   // Lê o feed, mas o Publicar falharia — o status diz isso antes, não depois.
-  function statusOf(o) { return o.checking ? 'checking' : o.nokey ? 'nokey' : o.connected ? (o.canPublish === false ? 'nopub' : 'on') : o.failed ? 'fail' : 'off'; }
+  function statusOf(o) { return o.checking ? 'checking' : o.badkey ? 'badkey' : o.nokey ? 'nokey' : o.connected ? (o.canPublish === false ? 'nopub' : 'on') : o.failed ? 'fail' : 'off'; }
   function statusText(st, username) {
     if (st === 'on') return 'Conectado como @' + (username || '');
     if (st === 'nopub') return 'Conectado como @' + (username || '') + ', sem permissão de publicar';
     if (st === 'checking') return 'Verificando a conexão…';
     if (st === 'fail') return 'Não consegui verificar';
-    if (st === 'nokey') return 'Falta o convite neste aparelho';
+    if (st === 'badkey') return 'Convite antigo neste aparelho';
+    if (st === 'nokey') return 'Falta salvar o convite neste aparelho';
     return 'Instagram não conectado';
   }
   const STATUS_SUB = {
-    on: 'Os posts VivioMed podem ser publicados automaticamente nessa conta — sempre com a sua aprovação.',
+    on: 'Publica nesta conta, sempre com a sua aprovação no app.',
     nopub: 'Falta instagram_content_publish na configuração do Login do Facebook para Empresas (app da Meta → Configurações → editar → Permissões). Salve lá e toque em Reconectar Instagram.',
     off: 'Toque em Conectar Instagram e escolha a conta no Facebook.',
     checking: 'Aguarde um instante.',
     fail: 'Confira a rede e toque em Verificar de novo.',
-    nokey: 'Por segurança, conectar, publicar e apagar só funcionam com o convite do WebDiet. Abra o link de convite (o mesmo do MCP) neste aparelho.',
+    nokey: 'A integração continua no servidor. Cole o link de convite abaixo uma vez e o app volta a verificar e publicar.',
+    badkey: 'A integração continua no servidor, mas o convite salvo aqui não vale mais (chave trocada). Cole o link de convite novo abaixo.',
   };
-  async function fetchStatus() {
+  async function fetchStatus(conta) { conta = contaOk(conta);
     const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), CHECK_TIMEOUT);
     try {
       if (!hasKey()) return { connected: false, failed: true, nokey: true };
-      const r = await fetch(apiUrl('status'), { method: 'GET', signal: ctl.signal, credentials: 'omit', headers: authHeaders() });
+      const r = await fetch(apiUrl('status', conta), { method: 'GET', signal: ctl.signal, credentials: 'omit', headers: authHeaders() });
       if (r.status === 401) return { connected: false, failed: true, nokey: true, badkey: true };
       const j = await r.json().catch(() => null);
       if (!r.ok) return { connected: false, failed: true, erro: (j && (j.erro || j.error)) || null };
@@ -1041,27 +1061,54 @@ const Ig = (function () {
     } catch (e) { return { connected: false, failed: true, erro: mensagemErroRede(e) }; }
     finally { clearTimeout(to); }
   }
-  function renderStatus() {
-    const st = statusOf({ connected: isConnected(), canPublish: last && last.canPublish, checking, failed: !!(last && last.failed), nokey: !!(last && last.nokey) || !hasKey(), now: Date.now() });
-    const box = $('#igStatus'); if (box) box.className = 'cstatus ' + st;
-    const ti = $('#igStatusTitle'); if (ti) ti.textContent = statusText(st, last && last.username);
-    const su = $('#igStatusSub'); if (su) su.textContent = ((st === 'on' || st === 'nopub') && last && last.tokenWarning) ? '⚠ ' + last.tokenWarning
-      : (st === 'fail' && last && last.erro) ? last.erro : STATUS_SUB[st];
-    const b = $('#igCheck'); if (b) b.disabled = checking;
-    const a = $('#igConnect'); if (a) { a.href = workerOrigin() + '/instagram/connect'; a.onclick = startConnect; a.textContent = (st === 'on' || st === 'nopub') ? 'Reconectar Instagram' : 'Conectar Instagram'; }
+  function stDe(conta) {
+    const e = estado[conta];
+    return statusOf({ connected: !!(e && e.connected), canPublish: e && e.canPublish, checking,
+      failed: !!(e && e.failed), nokey: !!(e && e.nokey) || !hasKey(), badkey: !!(e && e.badkey) });
   }
+  function renderContas() {
+    Object.keys(CONTAS).forEach((c) => { const pb = $('#igPick-' + c); if (pb) pb.setAttribute('aria-selected', String(foco === c)); });
+    Object.keys(CONTAS).forEach((conta) => {
+      const e = estado[conta], st = stDe(conta), C = CONTAS[conta];
+      const box = $('#igStatus-' + conta); if (box) box.className = 'cstatus ' + st + (foco === conta ? ' foco' : '');
+      const ti = $('#igTitle-' + conta);
+      if (ti) ti.textContent = C.rotulo + ' · ' + (st === 'on' || st === 'nopub'
+        ? 'conectado como ' + C.handle + (st === 'nopub' ? ', sem permissão de publicar' : '')
+        : statusText(st, e && e.username).replace('Instagram ', ''));
+      const su = $('#igSub-' + conta);
+      if (su) {
+        const f = feeds[conta], p = f && f.connected && f.profile;
+        su.textContent = (st === 'on' || st === 'nopub') && e && e.tokenWarning ? '⚠ ' + e.tokenWarning
+          : p && typeof p.followers_count === 'number'
+            ? p.followers_count.toLocaleString('pt-BR') + ' seguidores · ' + (p.media_count || 0) + ' posts · publica aqui com a sua aprovação'
+            : st === 'fail' && e && e.erro ? e.erro
+            : st === 'on' ? 'Publica nesta conta, sempre com a sua aprovação no app.'
+            : STATUS_SUB[st];
+      }
+      const b = $('#igCheck-' + conta); if (b) b.disabled = checking;
+      const a = $('#igConnect-' + conta);
+      if (a) { a.href = workerOrigin() + '/instagram/connect?conta=' + conta;
+        a.textContent = (st === 'on' || st === 'nopub') ? 'Reconectar ' + C.handle : 'Conectar ' + C.handle; }
+    });
+    const algum = Object.keys(CONTAS).some((c) => ['nokey', 'badkey'].includes(stDe(c)));
+    const inv = $('#igInvite'); if (inv) inv.hidden = !algum;
+    const lead = $('#igLead');
+    if (lead) lead.textContent = 'Duas contas, um app: VivioMed publica em @vivio.med, Rabisco em @vicmartellacci. A conta segue o tema da peça e o botão Publicar diz onde vai sair — sempre com a sua aprovação, depois de revisar.';
+  }
+  function renderStatus() { last = estado[foco]; renderContas(); }
   // Conectar: o link solto não carrega a chave, então o app pede a URL do diálogo ao servidor
   // (POST + Bearer; o state anti-CSRF só nasce com a chave) e abre o Facebook com ela.
   let connecting = false;
-  async function startConnect(ev) {
+  async function startConnect(conta, ev) {
+    conta = contaOk(conta);
     if (ev && ev.preventDefault) ev.preventDefault();
     if (connecting) return false;
     if (!hasKey()) { toast(NOKEY_MSG, 6000, true); return false; }
     connecting = true;
-    let w = null; try { w = window.open('', '_blank'); } catch (e) { w = null; } // abre já no toque (o iPhone bloqueia janela aberta depois de um await)
+    let w = null; try { w = window.open('', '_blank'); } catch (e) { w = null; }
     try {
       const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), CHECK_TIMEOUT);
-      let r; try { r = await fetch(apiUrl('connect'), { method: 'POST', signal: ctl.signal, credentials: 'omit', headers: authHeaders() }); } finally { clearTimeout(to); }
+      let r; try { r = await fetch(apiUrl('connect', conta), { method: 'POST', signal: ctl.signal, credentials: 'omit', headers: authHeaders() }); } finally { clearTimeout(to); }
       let j = null; try { j = await r.json(); } catch (e) {}
       if (r.status === 401) throw new Error(BADKEY_MSG);
       if (!r.ok || !j || !/^https:\/\/www\.facebook\.com\//.test(j.url || '')) throw new Error((j && j.error) || 'Não consegui começar a conexão. Tente de novo.');
@@ -1072,36 +1119,93 @@ const Ig = (function () {
     } finally { connecting = false; }
     return false;
   }
-  function syncCard() { // o selo do cartão da Home: "Conectado" só com confirmação do servidor
+  function syncCard() {
     const b = $('#igState'); if (!b) return;
-    if (!isConnected()) { b.hidden = true; return; }
-    const nopub = !!(last && last.canPublish === false);
-    b.hidden = false; b.textContent = nopub ? 'Sem permissão de publicar' : 'Conectado'; b.classList.toggle('on', !nopub);
+    const on = Object.keys(CONTAS).filter((c) => isConnected(c));
+    if (!on.length) { b.hidden = true; return; }
+    b.hidden = false;
+    b.textContent = on.length === 2 ? '2 contas conectadas' : 'Conectado ' + CONTAS[on[0]].handle;
+    b.classList.add('on');
   }
   async function check(manual) {
-    if (checking) return last;
-    checking = true; renderStatus();
-    try { last = await fetchStatus(); } catch (e) { last = { connected: false, failed: true }; }
-    checking = false; lastCheck = Date.now(); renderStatus(); syncCard();
-    if (window.TNTGen && window.TNTGen.syncPublish) window.TNTGen.syncPublish(); // atualiza o estado do Publicar (sempre visível)
-    if (last && last.connected) loadFeed(manual); // manual ("Verificar de novo") força recarregar o feed; automático usa o cache de 60 s
-    return last;
+    if (checking) return estado[foco];
+    if (!manual && estado[foco] && Date.now() - lastCheck < AUTO_MIN) return estado[foco];
+    checking = true; renderContas();
+    const rs = await Promise.all(Object.keys(CONTAS).map(async (c) => {
+      try { estado[c] = await fetchStatus(c); } catch (e) { estado[c] = { connected: false, failed: true }; }
+      return estado[c];
+    }));
+    checking = false; lastCheck = Date.now(); last = estado[foco];
+    renderContas(); syncCard();
+    if (window.TNTGen && window.TNTGen.syncPublish) window.TNTGen.syncPublish();
+    Object.keys(CONTAS).forEach((c) => { if (estado[c] && estado[c].connected) loadFeed(manual, c); });
+    return estado[foco];
+  }
+  function extractInviteKey(raw) {
+    let txt = String(raw || '').replace(/\s+/g, '');
+    try { txt = decodeURIComponent(txt); } catch (e) {}
+    const m = txt.match(/convite=([A-Za-z0-9_-]{16,128})/) || txt.match(/\/mcp\/([A-Za-z0-9_-]{16,128})/) || txt.match(/^([A-Za-z0-9_-]{16,128})[.,;:)]*$/);
+    return m ? m[1] : '';
+  }
+  async function saveInvite(raw) {
+    const chave = extractInviteKey(raw);
+    if (!chave) { toast('Não achei a chave nesse texto. Cole o link de convite inteiro, do jeito que você recebeu.', 6000, true); return false; }
+    try { localStorage.setItem('wd.mcp.convite', chave); } catch (e) { toast('Não consegui salvar neste aparelho. Feche e abra o app e tente de novo.', 6000, true); return false; }
+    estado.viviomed = estado.vicmartellacci = null; last = null; lastCheck = 0;
+    toast('Convite salvo neste aparelho. Verificando as duas contas…', 3000);
+    await check(true);
+    const on = Object.keys(CONTAS).filter((c) => isConnected(c));
+    if (on.length) { toast('Conectado: ' + on.map((c) => CONTAS[c].handle).join(' e ') + ' ✓', 4000); return true; }
+    if (estado.viviomed && estado.viviomed.badkey) { toast('Salvei, mas esse convite não vale mais: a chave foi trocada. Cole o link de convite novo.', 7000, true); return false; }
+    toast('Convite salvo, mas não consegui verificar agora. Toque em Verificar de novo; não precisa colar outra vez.', 7000, true);
+    return false;
+  }
+  // Publicar uma imagem solta (peça do Rabisco no editor de texto) na conta
+  // pedida. Confirmação é de quem chama; aqui só o caminho até o servidor.
+  async function publishImage(blob, caption, conta) {
+    conta = contaOk(conta);
+    if (!hasKey()) throw new Error(NOKEY_MSG);
+    const fd = new FormData();
+    fd.append('images', blob, 'peca.jpg'); fd.append('caption', caption || '');
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 180000);
+    try {
+      const r = await fetch(apiUrl('publish', conta), { method: 'POST', signal: ctl.signal, credentials: 'omit', body: fd, headers: authHeaders() });
+      let j = null; try { j = await r.json(); } catch (e) {}
+      if (r.status === 401) throw new Error(BADKEY_MSG);
+      if (!r.ok || !j || !j.post_url) throw new Error((j && j.error) || 'Não consegui publicar. Confira o feed de ' + CONTAS[conta].handle + ' antes de tentar de novo, para não duplicar.');
+      check(true);
+      return j;
+    } finally { clearTimeout(to); }
   }
   let wired = false;
   function wire() {
     if (wired) return; wired = true;
-    $('#igCheck').onclick = () => check(true);
+    Object.keys(CONTAS).forEach((conta) => {
+      const pk = $('#igPick-' + conta); if (pk) pk.onclick = () => pickConta(conta);
+      const b = $('#igCheck-' + conta); if (b) b.onclick = () => { foco = conta; check(true); loadInsights(true, conta); };
+      const a = $('#igConnect-' + conta); if (a) a.onclick = (ev) => startConnect(conta, ev);
+      const box = $('#igStatus-' + conta);
+      if (box) box.addEventListener('click', (ev) => {
+        if (ev.target.closest('button,a')) return;
+        pickConta(conta);
+      });
+    });
+    const sv = $('#igInviteSave'), inp = $('#igInviteInput');
+    if (sv && inp) {
+      sv.onclick = async () => { sv.disabled = true; try { if (await saveInvite(inp.value)) inp.value = ''; } finally { sv.disabled = false; } };
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') sv.onclick(); });
+    }
   }
   function render() {
-    wire(); renderStatus(); syncCard(); drawFeed();
+    wire(); renderContas(); syncCard(); drawFeed();
     if (!checking && Date.now() - lastCheck > AUTO_MIN) check(false);
-    else if (isConnected()) loadFeed(false);
+    else if (isConnected(foco)) loadFeed(false, foco);
   }
-  return { render, syncCard, check, statusOf, statusText, workerOrigin, apiUrl, igApiUrl, mensagemErroRede, isConnected, loadFeed, feedState: () => lastFeed, drawFeed, deletePost, startConnect, hasKey, authHeaders, findPublished,
-    // estado cru pro botão Publicar do editor comunicar o que falta
-    publishState: () => ({ connected: isConnected(), hasKey: hasKey(), checking,
-      canPublish: last && last.canPublish != null ? last.canPublish : null,
-      username: (last && last.username) || '', failed: !!(last && last.failed) }) };
+  return { render, syncCard, check, saveInvite, extractInviteKey, statusOf, statusText, workerOrigin, apiUrl, igApiUrl, mensagemErroRede, isConnected, loadFeed, feedState: () => feeds[foco], drawFeed, deletePost, startConnect, hasKey, authHeaders, findPublished, publishImage,
+    handleOf: (conta) => CONTAS[contaOk(conta)].handle,
+    publishState: (conta) => { conta = contaOk(conta); const e = estado[conta]; return { connected: isConnected(conta), hasKey: hasKey(), checking,
+      canPublish: e && e.canPublish != null ? e.canPublish : null, handle: CONTAS[conta].handle,
+      username: (e && e.username) || '', failed: !!(e && e.failed) }; } };
 })();
 
 // ------------------------------------------------------------ seletor de tipo (primeira tela) + links diretos
@@ -1128,15 +1232,15 @@ const Shell = (function () {
   function show(t) {
     if (cur === 'cartao' || cur === 'carrossel') Gen.close();
     cur = t;
-    $('#picker').hidden = !!t; const vv = document.getElementById('view-video'); if (vv) vv.hidden = true;
+    if (window.TNTDash) window.TNTDash.hide(); $('#picker').hidden = !(t === 'criar'); const vv = document.getElementById('view-video'); if (vv) vv.hidden = true;
     $('#view-conectar').hidden = t !== 'conectar'; $('#view-instagram').hidden = t !== 'instagram'; $('#view-texto').hidden = t !== 'texto'; $('#view-gen').hidden = !(t === 'cartao' || t === 'carrossel');
     $('#typeBar').hidden = !t; $('#homeBtn').hidden = !t;
     $$('#typeBar button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.type === t)));
-    $('#typeBar').hidden = !t || t === 'conectar' || t === 'instagram';
+    $('#typeBar').hidden = !t || t === 'conectar' || t === 'instagram' || t === 'criar';
     const bn = (window.TNT && window.TNT.chromeName && window.TNT.chromeName()) || 'WebDiet';
     const bt = bn === 'Poesia Visual' ? bn : bn + ' posts';
-    document.title = t === 'conectar' ? 'Conectar com minha IA · ' + bt : t === 'instagram' ? 'Conectar Instagram · ' + bt : t ? TITLES[t] + ' · ' + bt : bt + ' · texto no traço';
-    if (t === 'conectar') Conn.render(); else if (t === 'instagram') Ig.render(); else if (t) { try { localStorage.setItem(LAST, t); } catch (e) {} } else markContinue();
+    document.title = t === 'conectar' ? 'Produção local · ' + bt : t === 'instagram' ? 'Conectar Instagram · ' + bt : t && TITLES[t] ? TITLES[t] + ' · ' + bt : bt + ' · texto no traço';
+    if (t === 'conectar') Conn.render(); else if (t === 'instagram') Ig.render(); else if (t) { try { localStorage.setItem(LAST, t); } catch (e) {} } else if (t === 'criar') { markContinue(); Ig.check(false); } else if (window.TNTDash) { window.TNTDash.show(); }
     Conn.syncCard(); Ig.syncCard();
     if (t === 'cartao' || t === 'carrossel') Gen.open(t);
     else if (window.TNT && window.TNT.applyBrowserTheme) { try { window.TNT.applyBrowserTheme(); } catch (e) {} } // ao voltar para Texto/Home/Conectar, a barra volta a seguir a marca
@@ -1162,6 +1266,7 @@ const Shell = (function () {
   async function route() {
     if (/^#\/?video\b/.test(location.hash || '')) { if (window.TNTVideo) window.TNTVideo.route(); return; }
     if (/^#\/?instagram\b/.test(location.hash || '')) { show('instagram'); return; }
+    if (/^#\/?criar\b/.test(location.hash || '')) { show('criar'); return; }
     if (Conn.takeInvite(location.hash) || /^#\/?conectar\b/.test(location.hash || '')) { show('conectar'); return; }
     const rt = WDSpec.parseRoute(location.hash, location.search);
     if (!rt.hasLink) { show(rt.type); return; }
@@ -1208,8 +1313,8 @@ const Shell = (function () {
   function init() {
     $$('.tcard').forEach((c) => { c.onclick = () => go(c.dataset.go); });
     $$('#typeBar button').forEach((b) => { b.onclick = () => go(b.dataset.type); });
-    $('#homeBtn').onclick = () => go(null);
-    $('#connCard').onclick = () => go('conectar');
+    $('#homeBtn').onclick = () => { if ((location.hash || '') === '' || location.hash === '#') show(null); else location.hash = ''; };
+    const _cc=$('#connCard'); if(_cc) _cc.onclick = () => go('conectar');
     $('#igCard').onclick = () => go('instagram');
     window.addEventListener('hashchange', route);
     route();
@@ -1646,19 +1751,6 @@ const Video = (function () {
     const ancora = document.getElementById('igCard') || document.getElementById('connCard');
     if (ancora && ancora.parentNode) ancora.parentNode.insertBefore(card, ancora);
     else picker.appendChild(card);
-    // Acesso pelo celular: só na mesa do Victor (127.0.0.1) aparece o
-    // caminho pra definir a senha do aparelho. No celular, já logado,
-    // o card não faz sentido.
-    if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname) &&
-        !document.getElementById('remotoCard')) {
-      const remoto = document.createElement('button');
-      remoto.id = 'remotoCard'; remoto.type = 'button';
-      remoto.style.cssText = card.style.cssText;
-      remoto.innerHTML = '<strong style="font-size:22px;color:#C6F432">Acesso pelo celular</strong>' +
-        '<span style="display:block;margin-top:6px;line-height:1.45;opacity:.85">Defina a senha do aparelho e coordene este Mac de qualquer lugar, pelo Tailscale.</span>';
-      remoto.onclick = () => { location.href = '/remoto-senha.html'; };
-      card.parentNode.insertBefore(remoto, card.nextSibling);
-    }
   }
   function route() {
     ensureCard();

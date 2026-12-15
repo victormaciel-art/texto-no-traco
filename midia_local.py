@@ -25,6 +25,7 @@ import io
 import json
 import math
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -565,10 +566,17 @@ _CENAS = [
 ]
 
 
-def cena_editorial(texto, cena_do_modelo=""):
+def cena_editorial(texto, cena_do_modelo="", marca=None):
     """Cena em inglês para banco/geração. A do modelo manda; sem ela, mapa
-    dos temas VivioMed; sem mapa, objeto do tema em close editorial."""
+    dos temas VivioMed; sem mapa, objeto do tema em close editorial.
+    Rabisco NUNCA cai neste mapa: sem descrição do desenho, erro claro
+    em vez de prompt médico inventado (defeito de 2026-12-15)."""
     cena = str(cena_do_modelo or "").strip()
+    if str(marca or "").lower() == "rabisco":
+        if not cena or "medical editorial" in cena.lower() or "dark charcoal" in cena.lower():
+            raise ValueError("Rabisco precisa da descrição do desenho (campo cena). "
+                             "Sem ela eu não invento cena médica nem foto de banco.")
+        return cena[:600]
     if cena:
         return cena[:240]
     t = _norm(texto)
@@ -618,6 +626,17 @@ _TAMANHOS = {"post": (1088, 1360), "story": (1088, 1920), "reels": (1088, 1920),
              "cartao": (1088, 1360), "carrossel": (1088, 1360)}
 
 
+def prompt_imagem_rabisco(cena):
+    return (
+        "photograph of handmade cream off-white paper with visible fibers "
+        "filling the whole frame, soft window light, one single loose "
+        "imperfect black pencil drawing in the upper half, scribbled "
+        f"freehand line, exactly this drawing: {cena}. Large calm empty "
+        "paper area in the lower half for writing, monochrome black on "
+        "cream paper only, no text, no letters, nothing written"
+    )
+
+
 def prompt_imagem_viviomed(cena):
     return (
         f"{cena}, editorial photography, premium magazine cover quality, "
@@ -635,6 +654,21 @@ def prompt_imagem_viviomed(cena):
 # corrompida (verificado em 09/12/2026). Mandar explícito torna a geração
 # independente do que estiver aberto no app.
 FLUX_AJUSTE = {"steps": 8, "sampler": "DDIM Trailing", "guidance_scale": 1, "shift": 3}
+
+# Shift via API: máximo 12.0 (422 acima disso, provado 2026-12-11); na interface o preset usa 16.
+# Presets de modelo decididos em 2026-12-11 (teste FLUX.3 x Krea 2 no M5 Max).
+# Pedido de imagem sai completo: modelo, preset, tamanho retrato, seed e gates.
+PRESETS_MODELO = {
+    "flux3-rapido": {"modelo": "flux_3_klein_q8p.ckpt", "rotulo": "FLUX.3 [klein] destilado · rápido",
+                     "steps": 8, "sampler": "Euler A Trailing", "guidance_scale": 1,
+                     "shift": 12, "width": 896, "height": 1120},
+    "flux3-capa": {"modelo": "flux_3_klein_q8p.ckpt", "rotulo": "FLUX.3 [klein] destilado · capa",
+                   "steps": 16, "sampler": "Euler A Trailing", "guidance_scale": 1,
+                   "shift": 12, "width": 896, "height": 1120},
+    "krea2-retrato": {"modelo": "krea_2_turbo_q8p.ckpt", "rotulo": "Krea 2 Turbo · retrato pele",
+                      "steps": 8, "sampler": "Euler A Trailing", "guidance_scale": 1,
+                      "shift": 3, "width": 896, "height": 1120},
+}
 
 # Foto editorial "sem cara de IA" para carrosséis com profundidade.
 # preset -> (trecho de câmera/composição). O resto é comum.
@@ -724,12 +758,16 @@ def _post_drawthings(payload, timeout=600):
         DRAWTHINGS_URL + "/sdapi/v1/txt2img",
         data=json.dumps(payload).encode("utf-8"),
         headers={"Content-Type": "application/json", "User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read(60_000_000).decode("utf-8", "ignore"))
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read(60_000_000).decode("utf-8", "ignore"))
+    except urllib.error.HTTPError as e:
+        corpo = e.read().decode("utf-8", "ignore")[:500]
+        raise RuntimeError(f"HTTP {e.code} do Draw Things: {corpo}") from e
 
 
 def gerar_imagem_local(cena, formato="post", seed=None, post_fn=None, saida_dir=None, preset=None,
-                       marca=None, variacao=0, _tentativa=0):
+                       marca=None, variacao=0, _tentativa=0, preset_modelo=None, prompt_pronto=False):
     """Gera a imagem editorial no Draw Things (FLUX.2 klein local).
     Sem Draw Things acessível, levanta RuntimeError honesto com o passo
     para ligar; quem chama faz fallback para foto de banco.
@@ -739,7 +777,28 @@ def gerar_imagem_local(cena, formato="post", seed=None, post_fn=None, saida_dir=
     if not cena:
         raise ValueError("Faltou a cena da imagem.")
     dirigido = None
-    if preset:
+    ajuste_modelo = PRESETS_MODELO.get(str(preset_modelo or "").lower())
+    if preset_modelo and not ajuste_modelo:
+        raise ValueError("Preset de modelo desconhecido: " + str(preset_modelo)
+                         + " (use " + ", ".join(PRESETS_MODELO) + ").")
+    if prompt_pronto:
+        largura, altura = _TAMANHOS.get(str(formato or "post").lower(), _TAMANHOS["post"])
+        prompt = cena
+        negativo = ("text, letters, words, logo, watermark, brand marks, English signage, "
+                    "American stock photo look, European street, flawless skin, airbrushed, "
+                    "plastic skin, beauty retouch, perfect model skin, deformed hands, "
+                    "extra fingers, cartoon, illustration, cluttered, amateur")
+    elif str(marca or "").lower() == "rabisco":
+        if "medical editorial" in cena.lower() or "dark charcoal" in cena.lower():
+            raise ValueError("Prompt médico/editorial não entra no Rabisco. "
+                             "Descreva o desenho no papel.")
+        largura, altura = _TAMANHOS.get(str(formato or "post").lower(), _TAMANHOS["post"])
+        prompt = prompt_imagem_rabisco(cena)
+        negativo = ("text, letters, words, signature, red, color, dark background, "
+                    "black background, charcoal background, medical, editorial "
+                    "photography, magazine cover, lime green, photorealistic "
+                    "person, 3d render, cartoon, clean vector lines, watermark")
+    elif preset:
         largura, altura = _TAMANHOS_FOTO.get(str(formato or "post").lower(), _TAMANHOS_FOTO["post"])
         prompt = prompt_foto_editorial(cena, preset)
         negativo = _NEG_FOTO_EDITORIAL
@@ -755,13 +814,19 @@ def gerar_imagem_local(cena, formato="post", seed=None, post_fn=None, saida_dir=
     if dirigido and dirigido["expandido"]:
         # pedido curto vira roteiro de ensaio completo (luz, lente, cor, composição)
         prompt, negativo = dirigido["prompt"], dirigido["negativo"] or negativo
+    ajuste = {k: v for k, v in (ajuste_modelo or FLUX_AJUSTE).items()
+              if k not in ("modelo", "rotulo")}
+    if ajuste_modelo:
+        largura, altura = ajuste.pop("width"), ajuste.pop("height")
     payload = {
         "prompt": prompt,
         "negative_prompt": negativo,
         "width": largura, "height": altura,
         "seed": int(seed) if seed is not None else -1,
-        **FLUX_AJUSTE,
+        **ajuste,
     }
+    # override_settings derruba a API do Draw Things (422, provado 2026-12-11):
+    # o modelo vale o selecionado no app, o preset manda passos/shift/tamanho.
     if post_fn is None:
         garantir_drawthings()
     try:
@@ -784,13 +849,15 @@ def gerar_imagem_local(cena, formato="post", seed=None, post_fn=None, saida_dir=
         raise RuntimeError("A imagem do Draw Things veio ilegível (base64 quebrado).")
     destino = Path(saida_dir) if saida_dir else SAIDAS
     destino.mkdir(parents=True, exist_ok=True)
-    nome = ("editorial-" if preset else "viviomed-") + datetime.now().strftime("%Y%m%d-%H%M%S%f") + ".png"
+    nome = ("rabisco-" if str(marca or "").lower() == "rabisco" else "editorial-" if preset else "viviomed-") + datetime.now().strftime("%Y%m%d-%H%M%S%f") + ".png"
     arquivo = destino / nome
     arquivo.write_bytes(dados)
     resultado = {"arquivo": str(arquivo), "nome": nome, "prompt": prompt,
                  "cena": cena, "largura": largura, "altura": altura,
                  "marca": marca, "plano": (dirigido or {}).get("plano"),
-                 "fonte": "Draw Things · FLUX.2 klein local"}
+                 "seed": payload["seed"], "preset_modelo": preset_modelo,
+                 "ajuste": ajuste, "modelo_arquivo": (ajuste_modelo or {}).get("modelo"),
+                 "fonte": "Draw Things · " + ((ajuste_modelo or {}).get("rotulo") or "FLUX.2 klein local")}
     if dirigido and dirigido["expandido"]:
         try:  # filtro de aparência: escuro e crocante, pretos estourados, mancha verde
             av = direcao.avaliar_aparencia(arquivo, marca)
@@ -852,6 +919,50 @@ def recortar_sujeito(arquivo, saida=None, rodar_fn=None):
             "sujeitos": int(m.group(1)) if m else None}
 
 
+def recortar_de_imagem(foto_url=None, imagem_b64=None, saidas=None, recortar_fn=None):
+    """Recorte do sujeito numa foto que JÁ existe (do app, da busca ou enviada pelo Victor).
+    Aceita /midia/<arquivo> ou uma imagem em data URL/base64. O resultado é guardado ao lado da foto
+    e reaproveitado na próxima vez (mesma foto = mesmo recorte, sem rodar o Vision de novo)."""
+    import base64
+    pasta = Path(saidas) if saidas else SAIDAS
+    pasta.mkdir(parents=True, exist_ok=True)
+    if foto_url:
+        nome = str(foto_url)
+        if not nome.startswith("/midia/"):
+            raise ValueError("Só fotos do app (/midia/...) ou a imagem enviada podem ser recortadas.")
+        nome = nome[len("/midia/"):]
+        if not re.match(r"^[A-Za-z0-9._-]+$", nome):
+            raise ValueError("Nome de foto inválido.")
+        origem = (pasta / nome)
+        if not origem.is_file():
+            raise ValueError("Foto não encontrada no Mac.")
+    elif imagem_b64:
+        txt = str(imagem_b64)
+        if "," in txt[:100]:
+            txt = txt.split(",", 1)[1]
+        try:
+            dados = base64.b64decode(txt, validate=False)
+        except Exception:
+            raise ValueError("Imagem inválida.")
+        if len(dados) < 2000 or len(dados) > 20_000_000:
+            raise ValueError("Imagem pequena ou grande demais para recortar.")
+        ext = ".png" if dados[:8] == b"\x89PNG\r\n\x1a\n" else (".jpg" if dados[:3] == b"\xff\xd8\xff" else "")
+        if not ext:
+            raise ValueError("A imagem precisa ser PNG ou JPEG.")
+        origem = pasta / ("tnt-origem-" + hashlib.sha1(dados).hexdigest()[:16] + ext)
+        if not origem.is_file():
+            origem.write_bytes(dados)
+    else:
+        raise ValueError("Faltou a foto para recortar.")
+    destino = origem.with_name(origem.stem + "-recorte.png")
+    if destino.is_file() and destino.stat().st_size > 1000:
+        return {"nome": destino.name, "url": "/midia/" + destino.name, "sujeitos": None, "cache": True,
+                "foto_url": "/midia/" + origem.name}
+    r = (recortar_fn or recortar_sujeito)(str(origem), str(destino))
+    return {"nome": r["nome"], "url": "/midia/" + r["nome"], "sujeitos": r.get("sujeitos"), "cache": False,
+            "foto_url": "/midia/" + origem.name}
+
+
 def gerar_foto_com_recorte(cena, preset="retrato", formato="post", seed=None,
                            gerar_fn=None, recortar_fn=None, saida_dir=None, marca=None):
     """Foto editorial local + recorte do sujeito, prontos para o efeito de profundidade."""
@@ -874,18 +985,23 @@ def _drawthings_indisponivel(erro):
 
 
 def gerar_ou_fallback(cena, formato="post", post_fn=None, saida_dir=None,
-                      fotos_fn=None, log_path=None, marca=None):
+                      fotos_fn=None, log_path=None, marca=None, preset_modelo=None,
+                      prompt_pronto=False, seed=None, sem_fallback=False):
     """Geração local é o caminho principal: 2 tentativas com seed nova
     antes de qualquer banco, erro real no log. Banco só entra aprovado
     na trava AAA; sem foto aprovada, devolve ok=False com o motivo, em
     vez de foto lixo."""
-    seed_base = int(hashlib.sha1(str(cena).encode()).hexdigest()[:8], 16) % 2_000_000_000
+    if str(marca or "").lower() == "rabisco":
+        sem_fallback = True  # Rabisco nunca cai pra foto de banco
+    seed_base = int(seed) if seed is not None else int(hashlib.sha1(str(cena).encode()).hexdigest()[:8], 16) % 2_000_000_000
     aviso = ""
     for tentativa in range(2):
         try:
             imagem = gerar_imagem_local(cena, formato, seed=seed_base + tentativa * 7919,
                                         post_fn=post_fn, saida_dir=saida_dir,
-                                        marca=marca, variacao=tentativa)
+                                        marca=marca, variacao=tentativa,
+                                        preset_modelo=preset_modelo,
+                                        prompt_pronto=prompt_pronto)
             return {"ok": True, "origem": "gerada_local", "imagem": imagem,
                     "fallback": False, "tentativas": tentativa + 1}
         except Exception as e:
@@ -893,6 +1009,10 @@ def gerar_ou_fallback(cena, formato="post", post_fn=None, saida_dir=None,
             aviso = str(e)
             if _drawthings_indisponivel(e):
                 break  # app fora/ocupado: segunda tentativa igual não ajuda
+    if sem_fallback:
+        return {"ok": False, "origem": "sem_foto", "fallback": False,
+                "aviso": f"Draw Things falhou ({_resumo_erro(aviso)}). Sem fallback de banco neste pedido.",
+                "escolhida": None, "alternativas": []}
     try:
         busca = (fotos_fn or (lambda q: buscar_fotos_pontuadas(q)))(cena)
     except Exception as e:
@@ -2866,3 +2986,282 @@ def montar_reels_rabisco(video, frase, saida_dir=None, respiro_seg=3.0,
                 "-shortest", "-movflags", "+faststart", str(arquivo)])
     return {"arquivo": str(arquivo), "nome": nome, "resolucao": "1080x1920",
             "sem_musica": True, "frase": str(frase)}
+
+
+def animar_peca_rabisco(base, final, frase, saida_dir=None, duracao=8.0,
+                        progresso_fn=None, nome=None, ffmpeg=None):
+    """Reels Rabisco 100% local a partir da peça no papel já pronta
+    (frase e assinatura em tinta assentada, asset real): o desenho se
+    revela em diagonal sobre o papel, estufando de leve, a frase entra
+    depois e o último trecho fica parado pra leitura. Montagem local
+    com Pillow + ffmpeg; não é LTX e não usa foto de banco."""
+    ffmpeg = ffmpeg or shutil.which("ffmpeg") or (
+        "/opt/homebrew/bin/ffmpeg" if Path("/opt/homebrew/bin/ffmpeg").exists() else None)
+    if not ffmpeg:
+        raise RuntimeError("ffmpeg não encontrado neste Mac.")
+    from PIL import Image, ImageFilter
+    base_p, final_p = Path(base), Path(final)
+    if not base_p.is_file() or not final_p.is_file():
+        raise ValueError("Faltou a base ou a peça final do Rabisco para animar.")
+    destino = Path(saida_dir) if saida_dir else SAIDAS
+    destino.mkdir(parents=True, exist_ok=True)
+    nome = nome or ("rabisco-reels-" + datetime.now().strftime("%Y%m%d-%H%M%S") + ".mp4")
+    arquivo = destino / nome
+    W, H, FPS = 1080, 1920, 24
+    total = int(duracao * FPS)
+    img_base = Image.open(base_p).convert("RGB")
+    img_final = Image.open(final_p).convert("RGB")
+    # cor do papel na borda da peça, pra margem não virar outro fundo
+    borda = img_final.resize((8, 8))
+    papel = tuple(int(sum(c[i] for c in borda.getdata()) / 64) for i in range(3))
+    if progresso_fn:
+        progresso_fn({"etapa": "montagem", "atual": 1, "total": 3,
+                      "mensagem": "Montando o Reels no seu Mac: desenho se revelando, frase entrando, respiro no fim…"})
+    def quadro(t):
+        # escala: estufa de leve até 5,5s e para (respiro final parado)
+        k = min(t / 5.5, 1.0); k = k * k * (3 - 2 * k)
+        escala = 0.99 + 0.025 * k
+        pw = int(W * escala); ph = int(pw * img_final.height / img_final.width)
+        x0, y0 = (W - pw) // 2, (H - ph) // 2
+        tela = Image.new("RGB", (W, H), papel)
+        b = img_base.resize((pw, ph), Image.LANCZOS)
+        # revelação diagonal do desenho (0 a 3,2s)
+        p = max(0.0, min(t / 3.2, 1.0))
+        if p < 1.0:
+            masc = Image.linear_gradient("L").resize((pw, ph)).rotate(-35, expand=False, fillcolor=0)
+            # limiar suave conforme o progresso
+            lim = int(255 * p)
+            masc = masc.point(lambda v, lim=lim: 255 if v < lim else max(0, 255 - (v - lim) * 4))
+            tela.paste(b, (x0, y0), masc)
+        else:
+            tela.paste(b, (x0, y0))
+        # frase + assinatura entram (3,2 a 4,8s) sobre o mesmo desenho
+        a = max(0.0, min((t - 3.2) / 1.6, 1.0)); a = a * a * (3 - 2 * a)
+        if a > 0:
+            f = img_final.resize((pw, ph), Image.LANCZOS)
+            if a < 1.0:
+                tela.paste(Image.blend(b, f, a), (x0, y0))
+            else:
+                tela.paste(f, (x0, y0))
+        return tela
+    cmd = [ffmpeg, "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
+           "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
+           "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
+           "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-profile:v", "high",
+           "-crf", "16", "-preset", "medium", "-pix_fmt", "yuv420p",
+           "-c:a", "aac", "-b:a", "96k", "-shortest",
+           "-movflags", "+faststart", str(arquivo)]
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    try:
+        for i in range(total):
+            proc.stdin.write(quadro(i / FPS).tobytes())
+        proc.stdin.close()
+        erro = proc.stderr.read().decode("utf-8", "ignore")
+        proc.wait(timeout=300)
+    except Exception:
+        proc.kill(); raise
+    if proc.returncode or not arquivo.is_file() or arquivo.stat().st_size < 10000:
+        raise RuntimeError("A montagem do Reels Rabisco falhou: " + erro[-400:])
+    if progresso_fn:
+        progresso_fn({"etapa": "pronto", "atual": 3, "total": 3,
+                      "mensagem": "Reels Rabisco pronto. Assiste aí embaixo."})
+    return {"arquivo": str(arquivo), "nome": nome, "resolucao": "1080x1920",
+            "duracao": duracao, "telas": 1, "sem_musica": True,
+            "frase": str(frase), "bytes": arquivo.stat().st_size}
+
+
+def _suave(x):
+    x = max(0.0, min(1.0, x)); return x * x * (3 - 2 * x)
+
+def _coracao(n=420, seed=7):
+    rnd = random.Random(seed); pts = []
+    # jitter suave: soma de senos, não ruído ponto a ponto
+    f = [(rnd.uniform(1, 3), rnd.uniform(0, 6.28), rnd.uniform(2, 6)) for _ in range(4)]
+    for i in range(n + 1):
+        t = 2 * math.pi * i / n
+        x = 16 * math.sin(t) ** 3
+        y = 13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t)
+        j = sum(a * math.sin(k * t + ph) for k, ph, a in f)
+        pts.append((x + j * 0.06, -y + j * 0.05))
+    return pts  # x em [-16,16], y em [-12,17] aprox, ponta embaixo
+
+def _fio(seed=11):
+    """Entrada pela direita + fio enrolando como novelo dentro do
+    coração: voltas elípticas girando de eixo, cada vez maiores e mais
+    apertadas, até ocupar todos os espaços."""
+    rnd = random.Random(seed); pts = []
+    for i in range(90):
+        u = i / 89
+        x = 2.6 + (0.02 - 2.6) * _suave(u)
+        y = -0.62 + (0.02 + 0.62) * u + 0.14 * math.sin(u * math.pi)
+        pts.append((x, y))
+    f = [(rnd.uniform(2, 4), rnd.uniform(0, 6.28), rnd.uniform(0.02, 0.05)) for _ in range(3)]
+    for k in range(16):
+        s = min(0.98, 0.18 + 0.053 * k)
+        rx, ry = 0.96 * s, 0.66 * s
+        tilt = k * 0.42 + rnd.uniform(-0.06, 0.06)
+        cx, cy = rnd.uniform(-0.03, 0.03), 0.02 + rnd.uniform(-0.03, 0.03)
+        for i in range(91):
+            a = 2 * math.pi * i / 90
+            mod = 1 + sum(am * math.sin(fr * a + ph) for fr, ph, am in f)
+            ex, ey = rx * mod * math.cos(a), ry * mod * math.sin(a)
+            pts.append((cx + ex * math.cos(tilt) - ey * math.sin(tilt),
+                        cy + ex * math.sin(tilt) + ey * math.cos(tilt)))
+    for k, s in enumerate([0.58, 0.45, 0.33, 0.21]):
+        rx, ry = 0.96 * s, 0.66 * s
+        tilt = 1.1 + k * 0.55
+        for i in range(91):
+            a = 2 * math.pi * i / 90
+            ex, ey = rx * math.cos(a), ry * math.sin(a)
+            pts.append((ex * math.cos(tilt) - ey * math.sin(tilt),
+                        0.02 + ex * math.sin(tilt) + ey * math.cos(tilt)))
+    return pts
+
+def animar_fio_no_coracao(base_papel, frase, saida_dir=None, duracao=9.0,
+                          progresso_fn=None, nome=None, ffmpeg=None,
+                          assinatura=None, fonte=None):
+    ffmpeg = ffmpeg or shutil.which("ffmpeg") or (
+        "/opt/homebrew/bin/ffmpeg" if Path("/opt/homebrew/bin/ffmpeg").exists() else None)
+    if not ffmpeg:
+        raise RuntimeError("ffmpeg não encontrado neste Mac.")
+    from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageEnhance
+    destino = Path(saida_dir) if saida_dir else Path.home() / "IA-Local" / "saidas"
+    destino.mkdir(parents=True, exist_ok=True)
+    nome = nome or ("rabisco-fio-" + datetime.now().strftime("%Y%m%d-%H%M%S") + ".mp4")
+    arquivo = destino / nome
+    W, H, FPS = 1080, 1920, 24
+    total = int(duracao * FPS)
+    # papel: reaproveita a textura da base, apagando o desenho com blur forte
+    # papel limpo: cor amostrada da base + grão e fibras, sem fantasma
+    # do desenho anterior (blur da peça antiga vazava a imagem)
+    amostra = (Image.open(base_papel).convert("RGB").resize((1, 1)).getpixel((0, 0))
+               if base_papel and Path(base_papel).is_file() else (232, 222, 202))
+    base_cor = tuple(min(255, int(c * 1.06) + 6) for c in amostra)
+    papel = Image.new("RGB", (W, H), base_cor)
+    ruido = Image.effect_noise((W, H), 14).convert("L")
+    papel = Image.blend(papel, Image.merge("RGB", (ruido, ruido, ruido)), 0.05)
+    rnd_p = random.Random(4); dp = ImageDraw.Draw(papel)
+    for _ in range(900):
+        x, y = rnd_p.uniform(0, W), rnd_p.uniform(0, H)
+        l, a = rnd_p.uniform(4, 16), rnd_p.uniform(0, 6.28)
+        tom = rnd_p.choice([(210, 198, 178), (238, 230, 214), (222, 210, 190)])
+        dp.line([(x, y), (x + l * math.cos(a), y + l * math.sin(a))], fill=tom, width=1)
+    papel = papel.filter(ImageFilter.GaussianBlur(0.6))
+    cor = _coracao(); fio = _fio()
+    CX, CY, ESC = W / 2, 810, 23.5  # coração ~750px de largura
+    def transf(p, deform, tremor, t):
+        x, y = p
+        # deformação: estica pros lados e a ponta desce conforme o fio ocupa
+        sx = 1 + 0.11 * deform; sy = 1 + 0.05 * deform
+        px = CX + x * ESC * sx + tremor * math.sin(t * 47 + y)
+        py = CY + y * ESC * sy + (14 * deform if y > 8 else 0) + tremor * math.cos(t * 53 + x)
+        return (px, py)
+    def traco(d, pts, largura, alfa):
+        if len(pts) < 2: return
+        d.line(pts, fill=(38, 34, 30, alfa), width=largura, joint="curve")
+    # frase e assinatura em camada própria (entram no fim)
+    camada = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    dc = ImageDraw.Draw(camada)
+    fontes = [fonte or "", str(Path.home() / "Library/Fonts/SnellRoundhand.ttc"),
+              "/System/Library/Fonts/Supplemental/SnellRoundhand.ttc",
+              "/System/Library/Fonts/Supplemental/Bradley Hand Bold.ttf",
+              "/System/Library/Fonts/Supplemental/Apple Chancery.ttf"]
+    fnt = None
+    for c in fontes:
+        if c and Path(c).exists():
+            try: fnt = ImageFont.truetype(c, 74); break
+            except Exception: pass
+    if fnt is None: fnt = ImageFont.load_default()
+    palavras, linhas, atual = str(frase).split(), [], ""
+    for p in palavras:
+        teste = (atual + " " + p).strip()
+        if len(teste) <= 22 or not atual: atual = teste
+        else: linhas.append(atual); atual = p
+    if atual: linhas.append(atual)
+    y = 1450
+    for linha in linhas:
+        b = dc.textbbox((0, 0), linha, font=fnt)
+        dc.text(((W - (b[2] - b[0])) // 2 - b[0], y), linha, font=fnt, fill=(38, 34, 30, 255))
+        y += 104
+    ass = Path(assinatura) if assinatura else Path(__file__).resolve().parent / "assets" / "assinatura-victor.png"
+    if not ass.is_file():
+        raise RuntimeError("Asset da assinatura não encontrado: " + str(ass))
+    aimg = Image.open(ass).convert("RGBA")
+    # fundo claro do asset vira transparente de verdade (sem retângulo)
+    from PIL import ImageChops as _IC
+    cinza = aimg.convert("L").point(lambda v: max(0, min(255, int((248 - v) * 4))))
+    aimg.putalpha(_IC.multiply(aimg.getchannel("A"), cinza))
+    # recorta o transparente sobrando e escala
+    caixa = aimg.getbbox()
+    if caixa: aimg = aimg.crop(caixa)
+    larg = 190; aimg = aimg.resize((larg, int(aimg.height * larg / aimg.width)), Image.LANCZOS)
+    camada.alpha_composite(aimg, ((W - larg) // 2, y + 26))
+    if progresso_fn:
+        progresso_fn({"etapa": "montagem", "atual": 1, "total": 3,
+                      "mensagem": "Animando o fio no papel: ele entra, enrola e empurra as paredes do coração…"})
+    def quadro(t):
+        tela = papel.copy().convert("RGBA")
+        d = ImageDraw.Draw(tela)
+        # tempos: coração se desenha 0-1,6 · fio entra/enrola 1,6-6,2 ·
+        # limite e silêncio 6,2-7,0 · frase entra 6,8-7,8 · respiro até o fim
+        p_cor = _suave(t / 1.6)
+        p_fio = _suave((t - 1.6) / 4.6)
+        deform = p_fio
+        pulso = 0.012 * math.sin(t * 6.4) * (1 - p_fio * 0.7) if t < 6.2 else 0
+        tremor = 2.6 * _suave((t - 5.2) / 1.0) * (1 - _suave((t - 6.2) / 0.8)) if t > 5.2 else 0
+        def T(p): return transf(p, deform + pulso, tremor, t)
+        # fio primeiro (fica dentro), coração por cima
+        if p_fio > 0:
+            n = max(2, int(len(fio) * p_fio))
+            pts = [T((x * 16, y * 17)) for x, y in fio[:n]]
+            camada_fio = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+            df = ImageDraw.Draw(camada_fio)
+            traco(df, pts, 4, 205)
+            traco(df, [(x + 2, y + 1) for x, y in pts], 2, 80)
+            mascara = Image.new("L", (W, H), 0)
+            ImageDraw.Draw(mascara).polygon([T(p) for p in cor], fill=255)
+            mascara = mascara.filter(ImageFilter.GaussianBlur(2))
+            # a entrada do fio fica fora do coração: desenha o trecho inicial
+            # sem máscara e o enrolado com máscara
+            traco(d, pts[:90], 4, 205)
+            alfa = camada_fio.split()[3]
+            from PIL import ImageChops
+            camada_fio.putalpha(ImageChops.multiply(alfa, mascara))
+            tela.alpha_composite(camada_fio)
+            d = ImageDraw.Draw(tela)
+        n = max(2, int(len(cor) * p_cor))
+        pts = [T(p) for p in cor[:n]]
+        traco(d, pts, 7, 240)
+        traco(d, [(x + 3, y + 2) for x, y in pts], 2, 80)
+        a = _suave((t - 6.8) / 1.0)
+        if a > 0:
+            c = camada.copy()
+            if a < 1:
+                alfa = c.split()[3].point(lambda v: int(v * a)); c.putalpha(alfa)
+            tela.alpha_composite(c, (0, int(14 * (1 - a))))
+        return tela.convert("RGB")
+    cmd = [ffmpeg, "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
+           "-r", str(FPS), "-i", "-", "-f", "lavfi", "-i",
+           "anullsrc=channel_layout=stereo:sample_rate=44100",
+           "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-profile:v", "high",
+           "-crf", "16", "-preset", "medium", "-pix_fmt", "yuv420p",
+           "-c:a", "aac", "-b:a", "96k", "-shortest", "-movflags", "+faststart",
+           str(arquivo)]
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    try:
+        for i in range(total):
+            proc.stdin.write(quadro(i / FPS).tobytes())
+        proc.stdin.close(); erro = proc.stderr.read().decode("utf-8", "ignore")
+        proc.wait(timeout=300)
+    except Exception:
+        proc.kill(); raise
+    if proc.returncode or not arquivo.is_file() or arquivo.stat().st_size < 10000:
+        raise RuntimeError("A animação do fio falhou: " + erro[-400:])
+    if progresso_fn:
+        progresso_fn({"etapa": "pronto", "atual": 3, "total": 3,
+                      "mensagem": "Reels do fio pronto. Assiste aí embaixo."})
+    return {"arquivo": str(arquivo), "nome": nome, "resolucao": "1080x1920",
+            "duracao": duracao, "telas": 1, "sem_musica": True,
+            "frase": str(frase), "bytes": arquivo.stat().st_size}

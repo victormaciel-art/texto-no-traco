@@ -9,6 +9,14 @@ Um caminho único e repetível por marca, acionado por um toque no app
   montagem com fonte real; a assinatura do Rabisco é o asset transparente
   dele (assets/assinatura-victor.png), nunca desenhada por código.
 - Gate de qualidade antes de mostrar: reprovou, gera outra base.
+- Jornada acompanhável PERMANENTE (Victor, 2026-12-10): toda produção
+  escreve estado real em producao-atual.json via producao_estado.py a cada
+  etapa; a tela 127.0.0.1:8765/producao.html mostra peça, etapa, motor,
+  quadros e vídeo final. Nasce acompanhável, sem o Victor pedir.
+- Regra sem MCP (2026-12-11): VivioMed sempre, local neste app;
+  WebDiet é outro tema, só quando ele pedir. Nunca pedir reconectar
+  WebDiet/MCP/convite para produzir peça, foto, reel ou acompanhar
+  produção. Estudo Europe PMC/PubMed, foto motor local, link app local.
 - Arte gerada é aproximação, nunca o traço/foto original.
 """
 import base64, json, os, subprocess, time, urllib.request
@@ -42,8 +50,8 @@ PRESETS = {
         "handle": "@vicmartellacci",
         "modelo": "FLUX.2 klein (Draw Things local, Cloud Compute OFF)",
         "formato": "retrato 4:5, entrega 1080x1350",
-        "estrutura": "objeto mínimo num traço simples + consequência gigante "
-                     "em rabisco denso + muito respiro (papel em branco)",
+        "estrutura": "papel real fotografado + cena que conversa com a frase "
+                     "(objeto que carrega a ideia) + frase e assinatura com tinta no papel",
         "prompt_base": (
             "minimalist visual poetry drawing on textured off-white paper, "
             "one single loose scribbled black pencil line, lots of empty "
@@ -371,12 +379,18 @@ def montar_editorial(marca, base, manchete, apoio, saida):
     return saida
 
 # ------------------------------------------------------------------ workflow
-def produzir_rabisco(frase, conceito_id=None, tentativas=3, progresso=None):
+def produzir_rabisco_legado(frase, conceito_id=None, tentativas=3, progresso=None):
     frase = str(frase or "").strip()
     if not frase:
         raise ValueError("Faltou a frase do Victor (exata, palavra por palavra).")
     conceito = next((c for c in CONCEITOS_RABISCO if c["id"] == conceito_id),
                     CONCEITOS_RABISCO[0])
+    try:
+        import producao_estado as _pe
+        progresso = _pe.acompanhar(f"Arte Rabisco — “{frase}”",
+                                   "Draw Things · FLUX.2 klein local", progresso)
+    except Exception:
+        _pe = None
     liberar_qwen(progresso)
     historico = []
     for i in range(tentativas):
@@ -397,11 +411,26 @@ def produzir_rabisco(frase, conceito_id=None, tentativas=3, progresso=None):
                    "mensagem": "Base aprovada no gate. Frase e assinatura entrando…"})
     saida = SAIDAS / f"rabisco-{conceito['id']}-{datetime.now():%Y%m%d-%H%M%S}.png"
     montar_rabisco(base, frase, saida)
+    if _pe:
+        _pe.concluir("Arte Rabisco pronta, conferindo com você antes de publicar.",
+                     imagem=saida)
     return {"ok": True, "marca": "rabisco", "preset": PRESETS["rabisco"]["nome"],
             "conceito": conceito, "frase": frase, "base": str(base),
             "arquivo": str(saida), "nome": saida.name,
             "url_local": "/" + saida.name, "gate": historico,
             "fonte": "Draw Things · FLUX.2 klein local"}
+
+def produzir_rabisco(frase, conceito_id=None, tentativas=3, progresso=None, estilo=None, cena=None, seed=None):
+    """Poesia Visual (padrão de 10/12/2026): papel real + frase e assinatura com tinta assentada.
+    A cena conversa com a frase (cena/estilo opcionais; sem eles, a direção de cena escolhe). O fluxo
+    antigo (rabisco denso, Snell Roundhand) fica em produzir_rabisco_legado, só como reserva."""
+    try:
+        import poesia_papel
+    except Exception:
+        return produzir_rabisco_legado(frase, conceito_id, tentativas, progresso)
+    return poesia_papel.produzir(frase, estilo=estilo, cena=cena, seed=seed,
+                                 tentativas=tentativas, progresso=progresso)
+
 
 def produzir_editorial(marca, cena, manchete, apoio="", tentativas=3,
                        progresso=None, hashes_vistos=()):
@@ -410,6 +439,13 @@ def produzir_editorial(marca, cena, manchete, apoio="", tentativas=3,
     gt = gate_texto([manchete]) if "gate_texto" in globals() else {"aprovado": True}
     if not gt["aprovado"]:
         raise ValueError("Gate de texto: " + "; ".join(gt["motivos"]))
+    try:
+        import producao_estado as _pe
+        progresso = _pe.acompanhar(
+            f"Peça {PRESETS[marca]['nome']} — {manchete}",
+            "Draw Things · FLUX.2 klein local", progresso)
+    except Exception:
+        _pe = None
     liberar_qwen(progresso)
     historico = []
     for i in range(tentativas):
@@ -426,7 +462,13 @@ def produzir_editorial(marca, cena, manchete, apoio="", tentativas=3,
         raise RuntimeError("Gate reprovou todas as bases: "
                            + json.dumps(historico, ensure_ascii=False))
     saida = SAIDAS / f"{marca}-cartao-{datetime.now():%Y%m%d-%H%M%S}.png"
+    if progresso:
+        progresso({"etapa": "montagem",
+                   "mensagem": "Foto aprovada no gate. Manchete entrando…"})
     montar_editorial(marca, base, manchete, apoio, saida)
+    if _pe:
+        _pe.concluir(f"Peça {PRESETS[marca]['nome']} pronta, conferindo com você antes de publicar.",
+                     imagem=saida)
     return {"ok": True, "marca": marca, "preset": PRESETS[marca]["nome"],
             "cena": cena, "manchete": manchete, "base": str(base),
             "arquivo": str(saida), "nome": saida.name,

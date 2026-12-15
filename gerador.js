@@ -510,8 +510,78 @@ function profHud(ctx, W, H, perfil, acento) { // cartões de dashboard no lado m
   ctx.shadowBlur = 0; ctx.fillStyle = acento; [[0, 28, .5], [20, 42, .7], [40, 52, 1], [60, 38, .7], [80, 56, 1]].forEach(([dx, h, a]) => { ctx.globalAlpha = a; const bw = 12 * u, bxp = X((158 + dx) * u, bw); rr(ctx, bxp, y0 + 204 * u - h * u, bw, h * u, 3 * u); ctx.fill(); });
   ctx.restore();
 }
+
+// ---- v1.12 · motor automático de profundidade: decide sozinho palavra, efeito e posição pela foto e pela manchete.
+// Regras: (1) a palavra vem da manchete (destaque *assim* primeiro; senão a mais forte, sem artigos);
+// (2) o sujeito precisa ocupar entre 6% e 70% da foto, senão o efeito não funciona e a tela fica normal, com o motivo;
+// (3) a altura da palavra é calculada para o sujeito cobrir ~30% dela (legível e com profundidade de verdade);
+// (4) palavra curta = texto cheio atrás; palavra longa = texto vazado, que pesa menos na foto.
+const PROF_STOP = new Set('de do da dos das e em no na nos nas um uma uns umas com sem para pra por que se ao aos as os o a ou mais menos mas como tem ter faz fazer sobre entre até após depois antes quando são ser foi pode podem isso esse essa este esta seu sua seus suas nem já só muito pouco todo toda'.split(' '));
+const _recCache = new Map();
+function profEscolherPalavra(headline) {
+  const raw = String(headline || ''), limpa = (t) => t.replace(/[^\p{L}\p{N}]/gu, '');
+  const grifos = [...raw.matchAll(/\*([^*]+)\*/g)].map((m) => m[1]);
+  for (const g of grifos) {
+    const w = g.split(/\s+/).map(limpa).filter(Boolean).sort((a, b) => b.length - a.length)[0];
+    if (w && w.length >= 4 && w.length <= 12) return w.toUpperCase();
+  }
+  const cands = raw.replace(/\*/g, '').split(/\s+/).map(limpa).filter((w) => w.length >= 4 && w.length <= 12 && !PROF_STOP.has(w.toLowerCase()));
+  if (!cands.length) return '';
+  const nota = (w) => (/\d/.test(w) ? 4 : 0) - Math.abs(w.length - 8) * 0.5;
+  return cands.sort((a, b) => nota(b) - nota(a))[0].toUpperCase();
+}
+function profGrade(cut, gw) {
+  const gh = Math.max(8, Math.round(gw * cut.height / cut.width)), c = mk(gw, gh), x = c.getContext('2d', { willReadFrequently: true });
+  x.drawImage(cut, 0, 0, gw, gh); const d = x.getImageData(0, 0, gw, gh).data, a = new Uint8Array(gw * gh); let n = 0;
+  for (let i = 0; i < gw * gh; i++) { if (d[i * 4 + 3] >= 128) { a[i] = 1; n++; } }
+  return { a, gw, gh, cov: n / (gw * gh) };
+}
+function profAutoDecidir(o, cut, W, H, headline) {
+  const g = profGrade(cut, 64);
+  if (g.cov < 0.06) return { skip: 'o sujeito é pequeno demais na foto' };
+  if (g.cov > 0.70) return { skip: 'o sujeito ocupa quase a foto toda, a palavra sumiria' };
+  const palavra = (o.palavra && String(o.palavra).trim().toUpperCase().slice(0, 12)) || profEscolherPalavra(headline);
+  if (!palavra) return { skip: 'não achei uma palavra forte na manchete' };
+  const c = mk(8, 8), x = c.getContext('2d'), fam = '"Fraunces", Georgia, serif';
+  let size = W * 0.34; x.font = `700 ${size}px ${fam}`; let w = x.measureText(palavra).width; if (w > W * 0.94) { size = size * W * 0.94 / w; x.font = `700 ${size}px ${fam}`; w = x.measureText(palavra).width; }
+  const cap = size * 0.7, x0 = Math.max(0, Math.floor((W - w) / 2 / W * g.gw)), x1 = Math.min(g.gw, Math.ceil((W + w) / 2 / W * g.gw));
+  let best = null;
+  for (let top = H * 0.07; top <= H * 0.5 - cap; top += H * 0.01) {
+    const j0 = Math.floor(top / H * g.gh), j1 = Math.max(j0 + 1, Math.floor((top + cap) / H * g.gh)); let hit = 0, tot = 0;
+    for (let j = j0; j < j1 && j < g.gh; j++) for (let i = x0; i < x1; i++) { tot++; hit += g.a[j * g.gw + i]; }
+    const occ = tot ? hit / tot : 0, score = Math.abs(occ - 0.30);
+    if (!best || score < best.score) best = { top, occ, score };
+  }
+  if (!best || best.occ < 0.08) return { skip: 'a palavra não encostaria no sujeito, sem profundidade' };
+  if (best.occ > 0.60) return { skip: 'o sujeito taparia a palavra' };
+  const estilo = o.estilo === 'fundo' || o.estilo === 'contorno' ? o.estilo : (palavra.length <= 8 ? 'fundo' : 'contorno');
+  return { estilo, palavra, y: best.top / H, decisao: `Motor: palavra ${palavra}, ${estilo === 'fundo' ? 'texto cheio' : 'texto vazado'} atrás do sujeito, ${Math.round(best.occ * 100)}% coberta.` };
+}
+async function profRecorteDe(photo) {
+  const src = photo.src || ''; if (_recCache.has(src)) return _recCache.get(src);
+  const pr = (async () => {
+    let body; try { const u = new URL(src, location.href); if (u.pathname.startsWith('/midia/')) body = { foto_url: u.pathname }; } catch (e) {}
+    if (!body) { const W = photo.naturalWidth || photo.width, H = photo.naturalHeight || photo.height, k = Math.min(1, 1400 / Math.max(W, H)); const c = mk(Math.round(W * k), Math.round(H * k)); c.getContext('2d').drawImage(photo, 0, 0, c.width, c.height); body = { imagem: c.toDataURL('image/jpeg', 0.9) }; }
+    try { const r = await fetch('/api/midia/recorte', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); const j = await r.json(); return j && j.ok ? j.url : null; } catch (e) { return null; }
+  })();
+  _recCache.set(src, pr); return pr;
+}
 async function comporProfundidade(spec, photo, slide) {
-  const o = slide && slide.profundidade;
+  let o = slide && slide.profundidade;
+  if (photo && o && o.estilo === 'auto') { // motor automático: recorta a foto atual e decide tudo
+    const headline = slide.headline || '', keyA = ['auto', photo.src || '', headline, o.palavra || '', profAcento(spec)].join('|');
+    if (_profCache.has(keyA)) return _profCache.get(keyA);
+    const prA = (async () => {
+      const url = await profRecorteDe(photo);
+      if (!url) { o.decisao = 'Motor: não achei um sujeito para recortar nesta foto. Tela normal.'; return photo; }
+      let cut; try { cut = await loadImage(url); } catch (e) { o.decisao = 'Motor: o recorte não carregou. Tela normal.'; return photo; }
+      const W = photo.naturalWidth || photo.width, H = photo.naturalHeight || photo.height, d = profAutoDecidir(o, cut, W, H, headline);
+      if (d.skip) { o.decisao = 'Motor: tela normal, ' + d.skip + '.'; return photo; }
+      o.decisao = d.decisao;
+      return await comporProfundidade(spec, photo, Object.assign({}, slide, { profundidade: Object.assign({}, o, { estilo: d.estilo, palavra: d.palavra, y: d.y, recorte_url: url }) }));
+    })();
+    _profCache.set(keyA, prA); return prA;
+  }
   if (!photo || !o || PROF_ESTILOS.indexOf(o.estilo) < 0 || !o.recorte_url) return photo;
   const key = [photo.src || '', o.recorte_url, o.estilo, o.palavra || '', o.escurecer, o.y, profAcento(spec)].join('|');
   if (_profCache.has(key)) return _profCache.get(key);
@@ -611,9 +681,12 @@ async function renderCover(ctx, W, H, S, M, spec, photo, slide, col0, idx, total
     return { canvas: c, info };
   }
   // ---- "sobre": manchete com degradê
-  const accent = COVER_ACCENT[sw0(spec)] || '#DBE826';
-  const colDark = Object.assign({}, col0, { text: '#F7F5F2', muted: 'rgba(247,245,242,.88)', accent, emphasis: 'color', pillBg: accent === '#DBE826' || accent === '#F3D93E' ? accent : '#FFFFFF', pillFg: INK, logo: '#FFFFFF', rule: 'rgba(255,255,255,.4)' });
-  const colInk = Object.assign({}, col0, { text: INK, muted: 'rgba(30,36,35,.70)', accent: INK, emphasis: 'chip', chipBg: '#DBE826', chipFg: INK, pillBg: '#1E2423', pillFg: '#DBE826', logo: INK, rule: 'rgba(30,36,35,.4)' });
+  // VivioMed usa o MESMO layout "Sobre a foto" do WebDiet, só com as cores da marca (#121418 preto, #C6F432 limão, texto #F4F3EF).
+  const VM = spec.tema === 'viviomed', VL = '#C6F432', VBG = '#121418', VTX = '#F4F3EF';
+  if (VM) col0 = Object.assign({}, col0, { bg: VBG, grad: VBG, text: VTX, accent: VL });
+  const accent = VM ? VL : (COVER_ACCENT[sw0(spec)] || '#DBE826');
+  const colDark = Object.assign({}, col0, { text: VM ? VTX : '#F7F5F2', muted: VM ? 'rgba(244,243,239,.88)' : 'rgba(247,245,242,.88)', accent, emphasis: 'color', pillBg: VM || accent === '#DBE826' || accent === '#F3D93E' ? accent : '#FFFFFF', pillFg: VM ? VBG : INK, logo: '#FFFFFF', rule: 'rgba(255,255,255,.4)' });
+  const colInk = Object.assign({}, col0, { text: INK, muted: 'rgba(30,36,35,.70)', accent: INK, emphasis: 'chip', chipBg: VM ? VL : '#DBE826', chipFg: VM ? VBG : INK, pillBg: VM ? VBG : '#1E2423', pillFg: VM ? VL : '#DBE826', logo: INK, rule: 'rgba(30,36,35,.4)' });
   const hOpt = { kind: 'serif', size: headSize, weight: 600, emWeight: 700, lh: 1.02, track: -headSize * 0.022, maxW: W - 2 * M - (sub ? 0 : 40) - W * 0.06, balance: true, optical: true, maxH: H * 0.44 };
   const Lh = layoutText(ctx, head, hOpt);
   const subOpt = { kind: 'sans', size: Math.round(W * 0.03), weight: 400, lh: 1.32, track: 0, maxW: W - 2 * M - W * 0.1 };

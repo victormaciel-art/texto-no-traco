@@ -137,3 +137,68 @@ Temas protegidos ficam cifrados em `pack.js` (AES-GCM 256, chave PBKDF2-SHA256 c
 - **Tema do navegador**: a barra do navegador (`<meta name="theme-color">`, `color-scheme` e fundo da página) acompanha a MARCA do site. WebDiet → cor da variante ativa no Texto e do swatch ativo no gerador (grafite #343839 por padrão); VivioMed → `bgColor` do tema (`X.state.bgColor`, senão `X.meta.themeColor/bgColor`), fallback grafite. O tema Nanquim é do editor, não da marca: com ele a barra continua WebDiet. O manifesto e os ícones da PWA instalada NÃO mudam em tempo de execução.
 - **Animar sem travar**: a gravação agora tem saída garantida — se o loop de quadros morrer (exceção no desenho ou aba em segundo plano) ou o gravador falhar, a tela destrava sozinha (watchdog de duração + 8 s; `onstop` com limite de 4 s) e avisa o que houve, em vez de ficar presa em "gravando…". Nada aqui pede passo manual: o destrave é automático. O botão **"Recomeçar tudo"** é a saída manual visível: fica no topo do cartão Animar (antes dos ajustes), em linha própria de largura total — nunca escondido no fim da tela —, para qualquer pré-visualização ou gravação em curso (encerra stream e tracks, limpa flags e timeouts), volta a animação ao início e libera a tela; funciona mesmo no estado travado, porque nunca é desativado durante a gravação. Durante a gravação, o overlay "gravando…" também tem o botão "cancelar" em largura total. O "Fechar" do modal final também nunca trava.
 - **"Recomeçar" no Texto no Traço**: o editor agora tem o seu botão, logo abaixo de Desfazer/Inverter/Limpar, em linha própria de largura total — visível sem rolar (o do gerador fica no fim da tela e o Victor não o achou). Pede confirmação e, confirmando, guarda a versão atual como "versão anterior" (a mesma da tela inicial, via `STORE+'.bak'`) e zera o projeto (traço, foto, frase e ajustes voltam ao padrão); para qualquer pré-visualização ou gravação em curso; abre no tema destravado quando o cofre estiver destravado (ou vira quando destravar depois) e em WebDiet quando trancado. "Limpar" continua apagando só o traço.
+
+## v1.8 · motor local e segurança do Instagram
+- **Motor local**: ganchos `TNTEngine` (`open`/`render` desenham exatamente o que o **Exportar PNG** desenha) e linha de status do motor de imagens na tela Conectar. O app deixa de mentir quando o motor está desligado.
+- **Segurança**: o Instagram passou a exigir o **convite** (Bearer) para conectar, publicar, apagar, status e feed. Conectar é `POST` + URL do diálogo. Sem convite, a tela explica e não tenta.
+- **Aviso de token**: o status avisa quando o acesso está perto de vencer (`token_warning` do servidor).
+- Teste novo: o Publicar com o convite no aparelho.
+
+## v1.9 · tema VivioMed
+- `@vivio.med` como padrão, miolo grafite por padrão, bloco lima menor, fontes do pack com glifos completos (μ incluso).
+
+## v1.10 · fundo de textura (opt-in)
+- Fundo de textura só quando o spec pede (`spec.fundo`), com véu calculado por contraste. O gancho entra no KIT do tema sem tocar o pack cifrado.
+- `node tests/fundo.test.js` (19 checagens).
+
+## v1.11 · profundidade, foto editorial local e marcas
+- **Profundidade**: texto atrás, texto contornado e dashboard na capa e nos slides.
+- **Foto editorial local**: geração no Draw Things, com presets, direção de arte e gate.
+- **Chat com anexos** e **três marcas num toque**: VivioMed (padrão), WebDiet e Rabisco, no topo do app e do chat.
+- **Chat herda a marca** do tema do app e assume a direção de arte da marca.
+- **Motor de direção de arte por marca** (`direcao_arte.py`) + filtro de aparência + integração com os workflows.
+- **Painel do sistema**: RAM disponível, energia em watts e total de RAM funcionando no servidor.
+- **Estratégia de distribuição** no contexto de cada marca (gancho, QMN, sinais) e análise de todos os posts para contas novas.
+- **Início em jornada**: conversar, montar, acompanhar; marca única no topo; tema por marca em todo o app.
+
+## v1.12 · profundidade automática
+- O motor decide sozinho **palavra, efeito e posição** da camada tipográfica pela foto e pela manchete.
+- O app abre pelos dashboards (`dash.js`); o tema troca pela barra do topo.
+
+## v1.13 · dashboards de acompanhamento
+- Os dashboards viram a primeira tela, com proporções próprias para acompanhar produção sem entrar no editor.
+
+## v1.14 · navegação na frente
+- Navegação principal na frente e dashboards de acompanhamento ao lado.
+
+## v1.15 · produção local sem conector
+- Instruções de conector/MCP saem da produção. O convite guardado serve só para publicar pelo servidor.
+- Tela de produção local (`producao.html`) na jornada.
+
+## v1.16 · só local, sem celular
+- Acesso pelo celular removido: o servidor escuta **só em 127.0.0.1** e quem não é local é recusado. O app limpa cookie e chaves antigas do modo celular.
+- Tudo a um toque, na mesma grade.
+
+## v1.17 · versão atual
+- Badge v1.17, versão viva (`/api/versao`): a tela recarrega sozinha quando o código muda.
+
+## Motores do servidor (10–15/12, sem versão de interface)
+
+Não mudam a tela, mudam o que o app é capaz de fazer:
+
+- **Poesia Visual** (`poesia_papel.py`): a difusão gera só o papel/cena; frase e assinatura-asset entram por `tinta_no_papel.py`, com tinta assentada na fibra. Cinco estilos (`macro`, `bordas`, `retrato`, `traco`, `cena`), biblioteca de cena que conversa com a frase e **aprendizado** em `aprendizados-poesia.json` (peça aprovada vira referência, cena nova fica guardada, ajuste de receita volta como padrão).
+- **Base de conhecimento** (`conhecimento.py`): busca em `aprendizados.jsonl`, `conhecimento-seed.md` e nos documentos vivos do OpenBot; resumo semanal com Europe PMC.
+- **Orquestração de memória**: fila única `motor_pesado(tipo)` para imagem, vídeo e texto; descarrega o Qwen antes do lote de imagem, fecha o Draw Things antes do vídeo. Estado em `/api/motores/status` e comandos externos por `motores-comando.json`.
+- **Recorte de sujeito** nativo (`ferramentas/recorte-sujeito.swift`, binário em `~/IA-Local/bin`) para o efeito de texto atrás da pessoa.
+- **Banco de fotos com nota**: Openverse (mín. 85), Pexels/Unsplash/Pixabay (mín. 75), lado mínimo 1200 px, licença comercial, filtro de museu/gravura/estátua.
+- **Consumo e métricas**: barra de consumo instalável, `/api/consumo`, `/api/metrics` (RAM, watts, tok/s do Splash).
+- **Instagram insights** (só leitura) para o painel.
+
+## Documentos deste estado
+- [`MAPA-APP-20261215.md`](MAPA-APP-20261215.md): mapa completo do app em 15/12/2026 (arquitetura, marcas, motores, gates, testes, lacunas).
+- `direcao-arte/<marca>.md`: bíblia de direção de arte lida pelo chat e pelo gerador.
+- `WORKFLOWS-MARCAS.md`: workflows por marca e regras editoriais.
+- `DESIGN-SYSTEM-VIVIOMED.md`: sistema visual da VivioMed.
+
+## Backups
+Arquivos `.bak-*` e pastas `backup-antes-*` ficam em `backups/` (fora do git), com a regra em [`backups/LEIA-ME.md`](backups/LEIA-ME.md).

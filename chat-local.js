@@ -8,14 +8,14 @@
 var SPLASH_URL = 'http://127.0.0.1:8000';
 var OLLAMA_URL = 'http://127.0.0.1:11434';
 var PROVIDER = 'splash';
-var MODEL = 'qwen4-35b-a3b';
+var MODEL = 'unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M'; // id que o Splash ligado anuncia; o status sobrescreve com o modelo atual
 var OLLAMA_MODEL = 'qwen4:35b-a3b';
 // Handshake com o ajudante local: a página nova exige a versão com mídia
 // e com atualização automática (/api/versao + helper que se reinicia
 // sozinho quando o código muda). Ajudante antigo vira um aviso único de
 // reinício — o último: depois dele, toda mudança reflete sozinha no app.
 var HELPER_VERSION = 3;
-var HELPER_MEDIA_ENDPOINTS = ['/api/midia/foto', '/api/midia/gerar-imagem', '/api/midia/reels', '/api/versao'];
+var HELPER_MEDIA_ENDPOINTS = ['/api/midia/foto', '/api/midia/gerar-imagem', '/api/midia/reels', '/api/versao', '/api/workflow/rabisco-reels'];
 var HELPER_RESTART_CMD = 'launchctl kickstart -k gui/$(id -u)/com.victor.eme-local';
 
 var SYSTEM_PROMPT = [
@@ -30,6 +30,7 @@ var SYSTEM_PROMPT = [
   '4c. Nada de assunto inventado fora de contexto. Se a conversa não deu recorte clínico nenhum, não presuma nenhum (nada de citar menisco, joelho ou qualquer tema que ninguém mencionou).',
   '5. Mídia de verdade, nunca só texto. Foto editorial DISTINTA por tela, nunca repetida: capa e cada slide de texto levam imagem própria, com objeto, ângulo ou enquadramento diferentes. Close editorial do objeto do tema, fundo limpo desfocado, luz premium, espaço para o texto respirar. Nada de gente sorrindo genérica nem cena poluída. A mágica é de um pedido só: você entrega o spec e o Ême gera tudo sozinho, uma imagem distinta por tela no Draw Things local, injeta na peça e mostra o card pronto. O Victor só aprova. Descreva cena_foto (capa) em inglês e, em cada slide de texto, um campo "cena" editorial em inglês próprio daquela tela, diferente das outras. Slide dado, lista e fonte não levam foto nem cena.',
   '5b. Reels no movimento aprovado: push-in lento contínuo, pan suave, texto subindo com fade separado da foto, crossfade entre telas, leitura generosa de 6,5 a 7,5 segundos por tela, vídeo sem música para o Victor pôr a faixa no Instagram. Ao gerar Reels, monte telas curtas: capa, número, prática e fonte.',
+  '5c. Imagem sem dúvida e do Brasil: quem só vê a foto identifica o assunto em 2 segundos, objeto genérico reprova. Pele bem natural, sem aspecto impecável de IA: textura, poros, linhas e imperfeições reais, pele de boneca reprova. Pessoas, ambientes, roupas, farmácia, clínica, academia, rua e luz do Brasil, diversidade brasileira real de pele, idade e corpo, sem cara de banco americano/europeu nem sinalização em inglês; foto que parece gringa reprova. Modelo local padrão FLUX.3 [klein] destilado (rápido 8 passos, capa 16, Text Guidance 1, Shift 16); Krea 2 Turbo quando o retrato é a peça e a pele manda (8 passos, Shift 3); FLUX.2 4B só rascunho. Pedido de imagem sempre completo: modelo, preset, resolução retrato, seed e gates. Todo post bom de imagem refina o motor local. Você, o app e os bots do OpenBot leem a mesma fonte de aprendizado, sem divergência.',
   '6. Nunca rotule pessoas com termo clínico na arte ou na legenda. Nada de "idoso frágil". Use linguagem centrada na pessoa.',
   '7. Publicar só com aprovação do Victor. Você prepara, ele aprova no app e toca em Publicar no Instagram. Nunca diga que publicou.',
   '7b. Legenda SEMPRE dentro do spec, no campo "legenda": ela viaja com a peça até o botão Publicar. Legenda curta e jornalística: fato primeiro, número e fonte, ressalva honesta, chamada para salvar ou enviar, sem @webdiet.com.br nem #webdiet. Peça sem legenda não está pronta.',
@@ -157,7 +158,7 @@ var PROMPT_WEBDIET = [
   '1. Marca WebDiet nesta sessão: grafite e coral, Fraunces, símbolo da marca, @webdiet.com.br na arte. Não use preto com lima nem @vivio.med.',
   '2. Formato SEMPRE perguntado se ele não disser: carrossel científico, post com cartão, Reels, Story ou texto no traço.',
   '3. Manchete nunca promete mais que o estudo entrega. Sem clickbait. Nunca invente estudo, número, autor ou revista; use só o material do contexto. Nunca diga que não consegue buscar nem peça PDF/DOI/link como primeira resposta: você tem ferramentas de busca.',
-  '4. Foto editorial distinta por tela, nunca repetida, close do objeto do tema, fundo limpo, luz premium. Descreva a cena em cena_foto, em inglês.',
+  '4. Foto editorial distinta por tela, nunca repetida, close do objeto do tema, fundo limpo, luz premium. Descreva a cena em cena_foto, em inglês. Imagem sem dúvida: assunto legível em 2 segundos. Pele natural sem aspecto de IA. Contexto Brasil em pessoas e ambientes, foto gringa reprova. FLUX.3 destilado padrão (8 passos, capa 16, Shift 16), Krea 2 retrato/pele (8 passos, Shift 3), FLUX.2 4B só rascunho; pedido completo com modelo, preset, resolução retrato, seed e gates.',
   '5. Publicar só com aprovação do Victor. Intercale o tipo de post ao sugerir pauta.',
   '',
   'Ferramentas: emita UM bloco tool-json e pare (buscar_web, abrir_pagina, buscar_fotos, gerar_imagem_local), como no fluxo VivioMed.',
@@ -176,14 +177,15 @@ var PROMPT_RABISCO = [
   '1. A frase é dele, palavra por palavra. Nunca complete, reescreva, suavize ou corrija a frase que ele mandar. Se ele não mandar frase, peça a frase ou ofereça ideias curtas para ele escolher; a escolhida entra exatamente como ele aprovar.',
   '2. Formato SEMPRE perguntado se ele não disser: texto no traço (post), Reels ou Story.',
   '3. Identidade: papel off-white texturizado, traço preto solto e rabiscado, frase manuscrita cursiva centralizada abaixo do desenho, assinatura pequena com ponto vermelho. Sem foto de banco, sem manchete científica, sem @ na arte.',
+  '3b. A imagem é DESENHO no papel, nunca foto editorial, nunca fundo preto, nunca cena médica. Se ele descrever a imagem, essa descrição manda: traduza fielmente para o campo "cena" do spec, em inglês, descrevendo só o desenho (o que está desenhado, onde, ocupando quanto espaço). Nunca troque a descrição dele por uma ideia sua, nunca use cena_foto, nunca escreva medical, editorial, dark charcoal ou magazine. Sem descrição dele, proponha o desenho em uma linha e espere o sim antes de gerar.',
   '4. Nada de busca de estudo aqui. Se ele pedir ideia, proponha 3 frases curtas no universo dele (paciência, silêncio, crescimento lento, fins que abrem caminho) e espere a escolha.',
   '5. Publicar só com aprovação do Victor. Legenda curta, uma ou duas linhas, sem hashtag em excesso.',
   '',
   'Ao gerar, uma frase curta e UM bloco spec-json no fim, sem texto depois:',
   '```spec-json',
-  '{"tipo":"texto","text":"a frase, exatamente como o Victor escreveu","theme":"nanquim","format":"post","legenda":"Legenda curta."}',
+  '{"tipo":"texto","text":"a frase, exatamente como o Victor escreveu","theme":"nanquim","format":"post","cena":"english description of the pencil drawing on paper only","legenda":"Legenda curta."}',
   '```',
-  'Para Reels, tipo "reels" com o mesmo campo text (a frase exata) e legenda; a montagem do vídeo local, com frase e assinatura em fonte real sobre o clipe do Mac, é feita pelo app. Para Story, tipo "story".',
+  'Para Reels, tipo "reels" com o mesmo campo text (a frase exata), o campo "cena" com o desenho descrito por ele em inglês, format "story" e legenda. O app produz tudo local: Draw Things desenha no papel, frase e assinatura entram na tinta, a montagem anima. Você não chama ferramenta de foto nem de imagem editorial no Rabisco. Para Story, tipo "story", mesmo campo cena.',
   'Se ele só quiser conversar, conversar.'
 ].join('\n');
 
@@ -339,6 +341,9 @@ function specProblem(found, WDSpec, marca) {
   var m = marcaInfo(marca);
   if (found.tipo === 'texto' || (m.id === 'rabisco' && (found.tipo === 'reels' || found.tipo === 'story'))) {
     if (!String(found.spec.text || '').trim()) problems.push('falta a frase da peça');
+    if (m.id === 'rabisco' && (found.tipo === 'reels' || found.tipo === 'story') &&
+        !String(found.spec.cena || '').trim())
+      problems.push('falta o campo "cena" com o desenho que o Victor descreveu, em inglês');
   } else {
     var capa = found.spec.capa;
     if (!capa || typeof capa !== 'object' || Array.isArray(capa)) {
@@ -350,6 +355,14 @@ function specProblem(found, WDSpec, marca) {
       problems.push('falta a legenda (campo "legenda" do spec, ela viaja até o botão Publicar)');
     }
   }
+  var capaG = (found.spec && found.spec.capa) || {};
+  if (String(capaG.rodape || '').length > 60) problems.push('capa.rodape passa de 60 caracteres, encurte');
+  if (String(capaG.headline || '').length > 90) problems.push('capa.headline longa demais, encurte');
+  if (String(capaG.sub || '').length > 140) problems.push('capa.sub longa demais, encurte');
+  (found.spec.slides || []).forEach(function (sl, i) {
+    var txt = [sl.titulo, sl.texto, sl.corpo].filter(Boolean).join(' ');
+    if (txt.length > 320) problems.push('slide ' + (i + 1) + ' com texto demais, encurte');
+  });
   var v = validateSpec(found, WDSpec, m.id);
   (v.errors || []).forEach(function (e) {
     if (problems.indexOf(e) < 0) problems.push(e);
@@ -362,7 +375,7 @@ function specCorrectionPrompt(problems) {
   return 'CORREÇÃO OBRIGATÓRIA: a peça que você acabou de gerar está inválida (' +
     (problems || []).join('; ') + '). Reenvie AGORA a peça completa em um único bloco ' +
     'spec-json, com "capa" contendo tag, headline, sub e rodape, manchete preenchida, ' +
-    'cena_foto editorial em inglês e legenda completa no campo "legenda". Mantenha tema, formato e fonte do que já ' +
+    'o campo de cena da marca (Rabisco: "cena" com o desenho no papel em inglês, nunca cena_foto editorial; VivioMed/WebDiet: cena_foto editorial) e legenda completa no campo "legenda". Mantenha tema, formato e fonte do que já ' +
     'estava na conversa. Sem pedir material, sem explicar o erro, uma frase curta e o bloco.';
 }
 
@@ -479,6 +492,9 @@ function buildMessages(history, studies, extras, marca) {
 // ---- intenção de busca: a página busca ANTES do modelo, sempre que o
 // pedido é de post, pauta, tema ou novidade. Nunca sobra recusa por
 // "falta de estudo" quando a busca já trouxe material.
+function resumoSemanaIntent(text) {
+  return /resumo da semana|semana em medicina|resumo semanal|o que saiu (essa|esta) semana/.test(norm(text));
+}
 function broadPautaIntent(text) {
   var t = norm(text);
   return /pauta|novidade|o que saiu|que saiu|de hoje|forte de hoje|noticia|atualidade|recente|ultim[oa]s? (estudo|noticia|novidade)/.test(t);
@@ -488,6 +504,7 @@ function wantsSearch(text, marca) {
   if (!marcaInfo(marca).cientifica) return false; // Rabisco não busca estudo
   var t = norm(text).trim();
   if (/^(sim|pode|vai|ok|aprovado|aprovo|isso|esse|essa|o primeiro|a primeira|a segunda|o segundo|1|2|3)\b/.test(t)) return false;
+  if (resumoSemanaIntent(t)) return true;
   if (broadPautaIntent(t)) return true;
   if (/\b(busca|buscar|procura|procurar|pesquisa|pesquisar|acha|encontra)\b/.test(t)) return true;
   if (wantsGenerate(t) || detectFormat(t)) return true;
@@ -497,6 +514,11 @@ function wantsSearch(text, marca) {
 
 // Plano de busca determinístico para a mensagem do Victor.
 function searchPlan(text, marca) {
+  if (resumoSemanaIntent(text)) {
+    return { broad: true, resumoSemana: true, topic: 'resumo da semana',
+      studiesUrl: europePmcRecentUrl(), webQuery: '',
+      label: 'resumo da semana em Medicina' };
+  }
   var broad = broadPautaIntent(text);
   var terms = searchTerms(text);
   var topic = terms.join(' ');
@@ -605,6 +627,7 @@ function toolContext(tool, result) {
 // ---- mídia: foto escolhida entra na peça, cena sai do spec
 function cenaFromSpec(found) {
   if (!found || !found.spec) return '';
+  if (found.spec.cena) return String(found.spec.cena).slice(0, 600);
   if (found.spec.cena_foto) return String(found.spec.cena_foto).slice(0, 240);
   var capa = found.spec.capa || {};
   return [capa.headline, capa.sub].filter(Boolean).join(' ').replace(/\*/g, '').slice(0, 240);
@@ -700,7 +723,7 @@ var api = {
   europePmcRecentUrl: europePmcRecentUrl,
   parseEuropePmc: parseEuropePmc, studiesContext: studiesContext,
   buildMessages: buildMessages,
-  broadPautaIntent: broadPautaIntent, wantsSearch: wantsSearch, searchPlan: searchPlan,
+  broadPautaIntent: broadPautaIntent, resumoSemanaIntent: resumoSemanaIntent, wantsSearch: wantsSearch, searchPlan: searchPlan,
   extractToolBlock: extractToolBlock, stripToolBlock: stripToolBlock,
   cenaFromSpec: cenaFromSpec, injectFoto: injectFoto,
   telasComFoto: telasComFoto, injectMagica: injectMagica, tipoLabel: tipoLabel, SPEC_TIPO: SPEC_TIPO,

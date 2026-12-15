@@ -1,0 +1,104 @@
+{
+  "versao": 1,
+  "estilos": {
+    "macro": {
+      "floor": 0.7
+    }
+  },
+  "cenas": [
+    {
+      "id": "pingos-agua-oleo",
+      "palavras": [
+        "eu e voce, nao e assim tao complicado."
+      ],
+      "objeto": "pingos de água e óleo",
+      "cena": "duas gotas lado a lado: uma de água e uma de óleo, sem se misturar",
+      "quando": "2026-12-10T02:12:59"
+    }
+  ],
+  "aprovadas": [
+    {
+      "arquivo": "eu-e-voce-gotas-s11-rascunho.png",
+      "nome": "eu-e-voce-gotas-s11-rascunho.png",
+      "frase": "Eu e você, não é assim tão complicado.",
+      "quando": "2026-12-10T02:13:06",
+      "status": "aprovada",
+      "nota": "foto 2 aprovada pelo Victor",
+      "estilo": "macro",
+      "parametros": {
+        "size": 96,
+        "yc": 0.672,
+        "sigy": 0.878,
+        "tinta": 44,
+        "skip": 0.35,
+        "gain": 0.12,
+        "floor": 0.7
+      }
+    }
+  ],
+  "historico": [
+    {
+      "arquivo": "eu-e-voce-gotas-s11-rascunho.png",
+      "nome": "eu-e-voce-gotas-s11-rascunho.png",
+      "frase": "Eu e você, não é assim tão complicado.",
+      "quando": "2026-12-10T02:13:06",
+      "status": "aprovada",
+      "nota": "foto 2 aprovada pelo Victor",
+      "estilo": "macro",
+      "parametros": {
+        "size": 96,
+        "yc": 0.672,
+        "sigy": 0.878,
+        "tinta": 44,
+        "skip": 0.35,
+        "gain": 0.12,
+        "floor": 0.7
+      }
+    },
+    {
+      "estilo": "traco",
+      "frase": "meu coração não aguenta mais você…",
+      "linhas": [
+        "meu coração não",
+        "aguenta mais você…"
+      ],
+      "arquivo": "/Users/macbook/IA-Local/saidas/rabisco-traco-20261215-003911.png",
+      "base": "/Users/macbook/IA-Local/saidas/rabisco-base-traco-20261215-003911-305951.png",
+      "nome": "rabisco-traco-20261215-003911.png",
+      "parametros": {
+        "size": 66,
+        "yc": 0.745,
+        "sigy": 0.87,
+        "tinta": 30,
+        "skip": 0.4,
+        "gain": 0.08,
+        "floor": 0.6
+      },
+      "quando": "2026-12-15T00:42:25",
+      "status": "rascunho"
+    },
+    {
+      "estilo": "traco",
+      "frase": "Aprendi a ficar quieto no meio do barulho que eu mesmo faço.",
+      "linhas": [
+        "Aprendi a ficar quieto",
+        "no meio do barulho",
+        "que eu mesmo faço."
+      ],
+      "arquivo": "/Users/macbook/IA-Local/saidas/rabisco-traco-20261215-005738.png",
+      "base": "/Users/macbook/IA-Local/saidas/rabisco-base-traco-20261215-005738-307058.png",
+      "nome": "rabisco-traco-20261215-005738.png",
+      "parametros": {
+        "size": 66,
+        "yc": 0.745,
+        "sigy": 0.87,
+        "tinta": 30,
+        "skip": 0.4,
+        "gain": 0.08,
+        "floor": 0.6
+      },
+      "quando": "2026-12-15T01:00:23",
+      "status": "rascunho"
+    }
+  ]
+}
