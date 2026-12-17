@@ -19,7 +19,7 @@ Um caminho único e repetível por marca, acionado por um toque no app
   produção. Estudo Europe PMC/PubMed, foto motor local, link app local.
 - Arte gerada é aproximação, nunca o traço/foto original.
 """
-import base64, json, os, subprocess, time, urllib.request
+import base64, json, os, shutil, subprocess, time, urllib.request
 try:  # direção de arte por marca: prompt completo e filtro de aparência
     import direcao_arte as direcao
 except Exception:
@@ -42,6 +42,18 @@ FONTES_SERIF = ["/System/Library/Fonts/Supplemental/Georgia Bold.ttf",
                 "/Library/Fonts/Georgia.ttf"]
 FONTES_SANS = ["/System/Library/Fonts/Helvetica.ttc",
                "/System/Library/Fonts/Supplemental/Arial.ttf"]
+
+
+def _espelhar_na_raiz(arquivo):
+    """Mantém a cópia histórica na raiz do app sem regravar a imagem.
+    Hardlink quando o volume permite; senão, cópia."""
+    origem = Path(arquivo)
+    destino = APP / origem.name
+    try:
+        if not destino.exists():
+            os.link(origem, destino)
+    except OSError:
+        shutil.copyfile(origem, destino)
 
 # ------------------------------------------------------------------ presets
 PRESETS = {
@@ -187,19 +199,13 @@ def drawthings_disponivel(timeout=2):
         return False
 
 def garantir_drawthings(espera=90):
-    if drawthings_disponivel():
-        return True
+    # Fonte única do boot/espera curta (e do cache de falha) no midia_local;
+    # evita manter duas cópias do mesmo loop de 90 s.
     try:
-        subprocess.run(["/usr/bin/open", "-gj", "-a", "Draw Things"],
-                       capture_output=True, timeout=20)
+        import midia_local
+        return midia_local.garantir_drawthings(espera)
     except Exception:
-        return False
-    limite = time.time() + espera
-    while time.time() < limite:
-        if drawthings_disponivel():
-            return True
-        time.sleep(2)
-    return False
+        return drawthings_disponivel()
 
 def liberar_qwen(progresso=None):
     """Um modelo grande por vez: descarrega o Qwen (Ollama) antes do
@@ -216,6 +222,18 @@ def liberar_qwen(progresso=None):
         urllib.request.urlopen(req, timeout=5).read()
     except Exception:
         pass
+    # Splash é o modelo de texto padrão hoje (o Ollama é alternativa).
+    # Libera os pesos sem matar o servidor; se ele estiver ocupado, o
+    # próprio Splash recusa e o caminho segue. A aplicação em volta
+    # (motor_pesado) já faz o mesmo com fila; isto cobre o watcher e
+    # chamadas diretas aos workflows.
+    try:
+        req = urllib.request.Request(
+            os.environ.get("SPLASH_URL", "http://127.0.0.1:8000") + "/v1/memory/release",
+            data=b"{}", headers={"Content-Type": "application/json"}, method="POST")
+        urllib.request.urlopen(req, timeout=10).read()
+    except Exception:
+        pass
     if progresso:
         progresso({"etapa": "motor",
                    "mensagem": "Memória liberada. Ligando o Draw Things…"})
@@ -227,10 +245,15 @@ def gerar_base(marca, cena, largura=1088, altura=1360, seed=-1, variacao=0):
         d = direcao.expandir(marca, cena, variacao=variacao)
         if d["expandido"]:  # roteiro de ensaio completo, sem "luz de acento" solta
             prompt, negativo = d["prompt"], d["negativo"] or negativo
-    payload = {"prompt": prompt, "negative_prompt": negativo,
+    payload = {"prompt": prompt,
+               "negative_prompt": ("" if float(FLUX_AJUSTE.get("guidance_scale", 1)) <= 1.0
+                                   else negativo),
                "width": largura, "height": altura, "seed": int(seed),
                **FLUX_AJUSTE}
-    garantir_drawthings()
+    if not garantir_drawthings():
+        raise RuntimeError("Draw Things não respondeu na API local (127.0.0.1:7860). "
+                           "Abra o Draw Things e ligue Settings → Advanced → API Server "
+                           "(HTTP, porta 7860, 127.0.0.1).")
     req = urllib.request.Request(
         DRAWTHINGS_URL + "/sdapi/v1/txt2img",
         data=json.dumps(payload).encode(),
@@ -339,9 +362,10 @@ def montar_rabisco(base, frase, saida):
         Image.LANCZOS)
     img.alpha_composite(asset, ((W - largura_asset) // 2, H - 58 - asset.height))
     saida = Path(saida); saida.parent.mkdir(parents=True, exist_ok=True)
-    img.convert("RGB").save(saida)
-    # reflete no app da mesa (servida em 127.0.0.1:8765/<nome>)
-    img.convert("RGB").save(APP / saida.name)
+    final = img.convert("RGB")
+    final.save(saida)
+    # reflete no app da mesa (cópia histórica; /midia já serve de SAIDAS)
+    _espelhar_na_raiz(saida)
     return saida
 
 def montar_editorial(marca, base, manchete, apoio, saida):
@@ -375,7 +399,7 @@ def montar_editorial(marca, base, manchete, apoio, saida):
     d.text((64, H - 64), handle, font=fonte_handle, fill=acento)
     saida = Path(saida); saida.parent.mkdir(parents=True, exist_ok=True)
     img.save(saida)
-    img.save(APP / saida.name)
+    _espelhar_na_raiz(saida)
     return saida
 
 # ------------------------------------------------------------------ workflow

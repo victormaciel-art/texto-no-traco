@@ -10,6 +10,9 @@ backups/
 # estado de execução, recriado pelo app (não é código)
 conversa-local.json
 memoria-conversa.md
+criacoes.json
+escolhas-post.json
+instagram-cache.json
 motores-atual.json
 motores-resultado.json
 motores-comando.json

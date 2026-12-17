@@ -15,6 +15,9 @@ spec = importlib.util.spec_from_file_location(
     "agente", Path(__file__).resolve().parent.parent / "agente-local.py")
 ag = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ag)
+# A chave deste Mac não pode vazar para o teste: aqui isolamos o caminho
+# em que o navegador manda a própria chave.
+ag._chave_salva = lambda: ""
 
 n = 0
 def ok(cond, msg):
@@ -71,7 +74,21 @@ st, tipo, corpo = ag.proxy_instagram(
 ok(capturado["data"] == multipart, "multipart repassado byte a byte")
 ok(capturado["headers"].get("Content-type") ==
    "multipart/form-data; boundary=fronteira", "content-type intacto")
-ok(capturado["timeout"] == 175, "publish espera o carrossel inteiro (175 s), não corta aos 58")
+ok(capturado["timeout"] == 290, "publish espera o carrossel inteiro (290 s), não corta aos 58")
+
+# ---- chave guardada no Mac: o servidor usa a dele e não deixa o navegador
+# sobrescrever; a conta conhecida viaja na query do Worker.
+original = ag._chave_salva
+ag._chave_salva = lambda: "chave-servidor-1234567890"
+try:
+    st, _, _ = ag.proxy_instagram(
+        "GET", "/api/instagram/status",
+        {"Authorization": "Bearer chave-do-navegador-999"}, b"",
+        opener=opener_ok)
+    ok(capturado["headers"].get("Authorization") == "Bearer chave-servidor-1234567890",
+       "chave do Mac vence a chave do navegador")
+finally:
+    ag._chave_salva = original
 
 # ---- erro do Worker volta como veio (401 do convite, por exemplo)
 def opener_401(req, timeout=None):

@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Liga o Ême sozinho no login do Mac (LaunchAgent), uma vez só.
-# Depois disso http://127.0.0.1:8765/chat-local.html abre sempre,
+# Depois disso http://127.0.0.1:8765/painel.html abre sempre,
 # sem lembrar de rodar script nenhum. Se cair, o macOS religa.
 # Uso: zsh instalar-eme-automatico.sh [--dry-run]
 set -eu
@@ -50,8 +50,8 @@ if [ "${1:-}" = "--dry-run" ]; then
   exit 0
 fi
 
-if [ ! -f "$APP/agente-local.py" ] || [ ! -f "$APP/chat-local.html" ]; then
-  echo "Não achei agente-local.py/chat-local.html em $APP"
+if [ ! -f "$APP/agente-local.py" ] || [ ! -f "$APP/painel.html" ]; then
+  echo "Não achei agente-local.py/painel.html em $APP"
   echo "Rode este script de dentro da pasta do projeto texto-no-traco."
   exit 1
 fi
@@ -74,8 +74,8 @@ launchctl bootstrap "gui/$(id -u)" "$PLIST"
 
 for i in 1 2 3 4 5 6 7 8 9 10; do
   if curl -s "http://127.0.0.1:$PORTA/api/status" | grep -q '"versao"'; then
-    echo "Ême ligado e automático no login: http://127.0.0.1:$PORTA/chat-local.html"
-    open "http://127.0.0.1:$PORTA/chat-local.html"
+    echo "Acompanhador ligado e automático no login: http://127.0.0.1:$PORTA/painel.html"
+    open "http://127.0.0.1:$PORTA/painel.html?dock=v2.0"
     exit 0
   fi
   sleep 1

@@ -190,10 +190,13 @@ def quebrar(frase, estilo, largura=1024):
 
 def _gerar_base(prompt, neg, seed, destino):
     import workflows_marcas as W
-    corpo = {"prompt": prompt, "negative_prompt": neg, "width": 1024, "height": 1280, "steps": 8, "guidance_scale": 1.0,
+    corpo = {"prompt": prompt, "negative_prompt": "", "width": 1024, "height": 1280, "steps": 8, "guidance_scale": 1.0,
              "sampler": "DDIM Trailing", "shift": 3,
              "seed": int(seed), "model": "flux_3_klein_q8p.ckpt", "batch_count": 1, "batch_size": 1, "strength": 1, "loras": []}
-    W.garantir_drawthings()
+    if not W.garantir_drawthings():
+        raise RuntimeError("Draw Things não respondeu na API local (127.0.0.1:7860). "
+                           "Abra o Draw Things e ligue Settings → Advanced → API Server "
+                           "(HTTP, porta 7860, 127.0.0.1).")
     req = urllib.request.Request(W.DRAWTHINGS_URL + "/sdapi/v1/txt2img", json.dumps(corpo).encode(), {"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=900) as r:
         d = json.loads(r.read(60_000_000).decode("utf-8", "ignore"))
@@ -256,7 +259,16 @@ def produzir(frase, estilo=None, cena=None, seed=None, tentativas=3, progresso=N
                         str(E.get("gain", 0.0)), str(E.get("floor", 0.0))], capture_output=True, text=True, timeout=300)
     if r.returncode or not saida.exists() or saida.stat().st_size == 0:
         raise RuntimeError("Falha na montagem da tinta: " + (r.stderr or "")[-400:])
-    if espelhar_no_app: shutil.copyfile(saida, APP / saida.name)   # servida em 127.0.0.1:8765/<nome>
+    if espelhar_no_app:
+        # O painel já serve /midia direto de SAIDAS; a cópia na raiz do app
+        # é só compatibilidade. Hardlink dá o mesmo arquivo sem regravar
+        # 1–3 MB a cada peça.
+        destino = APP / saida.name
+        try:
+            if not destino.exists():
+                os.link(saida, destino)
+        except OSError:
+            shutil.copyfile(saida, destino)
     parametros = {k: E.get(k) for k in ("size", "yc", "sigy", "tinta", "skip", "gain", "floor")}
     resultado = {"ok": True, "marca": "rabisco", "preset": "Poesia Visual · papel e tinta", "estilo": estilo,
             "conceito": {"id": (direcao or {}).get("id", estilo), "objeto": (direcao or {}).get("objeto", E["nome"]), "cena": cena},

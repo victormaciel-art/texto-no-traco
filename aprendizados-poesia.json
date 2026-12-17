@@ -99,6 +99,28 @@
       },
       "quando": "2026-12-15T01:00:23",
       "status": "rascunho"
+    },
+    {
+      "estilo": "traco",
+      "frase": "Meu melhor silêncio foi num carro às 3 da manhã.",
+      "linhas": [
+        "Meu melhor silêncio foi",
+        "num carro às 3 da manhã."
+      ],
+      "arquivo": "/Users/macbook/IA-Local/saidas/rabisco-traco-20261215-011611.png",
+      "base": "/Users/macbook/IA-Local/saidas/rabisco-base-traco-20261215-011611-308171.png",
+      "nome": "rabisco-traco-20261215-011611.png",
+      "parametros": {
+        "size": 66,
+        "yc": 0.745,
+        "sigy": 0.87,
+        "tinta": 30,
+        "skip": 0.4,
+        "gain": 0.08,
+        "floor": 0.6
+      },
+      "quando": "2026-12-15T01:19:02",
+      "status": "rascunho"
     }
   ]
 }

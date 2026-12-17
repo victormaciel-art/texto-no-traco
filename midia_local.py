@@ -48,6 +48,10 @@ except Exception:  # sem o módulo, mantém os prompts antigos
 UA = "VivioMedLocal/1.0 (app local no Mac do Victor; midia a pedido dele)"
 SAIDAS = Path(os.environ.get("VIVIOMED_SAIDAS") or (Path.home() / "IA-Local" / "saidas"))
 DRAWTHINGS_URL = os.environ.get("DRAWTHINGS_URL", "http://127.0.0.1:7860")
+# Evita repetir a espera longa de boot em cada tela quando o app está
+# aberto mas o API Server está desligado. Um teste positivo nunca é
+# cacheado: drawthings_disponivel() continua sendo a fonte da verdade.
+_DRAWTHINGS_FALHA = {"em": 0.0}
 COMFY_URL = os.environ.get("COMFY_URL", "http://127.0.0.1:8188")
 COMFY_DIR = Path(os.environ.get("COMFY_DIR") or (Path.home() / "IA-Local" / "comfyui"))
 
@@ -711,6 +715,15 @@ def drawthings_disponivel(timeout=2):
         return False
 
 
+def _drawthings_app_vivo():
+    """Só pergunta ao pgrep; não abre nem espera."""
+    try:
+        return subprocess.run(["/usr/bin/pgrep", "-x", "DrawThings"],
+                              capture_output=True, timeout=2).returncode == 0
+    except Exception:
+        return False
+
+
 def garantir_drawthings(espera=90):
     """Se a API local não responde, abre o Draw Things sozinho (sem roubar
     a tela) e espera o servidor subir. O passo único que sobra é o API
@@ -718,16 +731,24 @@ def garantir_drawthings(espera=90):
     app fechado era isso que fazia a geração não sair."""
     if drawthings_disponivel():
         return True
-    try:
-        subprocess.run(["/usr/bin/open", "-gj", "-a", "Draw Things"],
-                       capture_output=True, timeout=20)
-    except Exception:
-        return False
-    limite = time.time() + espera
+    if time.time() - _DRAWTHINGS_FALHA["em"] < 30:
+        return False  # falhou há pouco: não paga a espera em cada tela
+    ja_aberto = _drawthings_app_vivo()
+    if not ja_aberto:
+        try:
+            subprocess.run(["/usr/bin/open", "-gj", "-a", "Draw Things"],
+                           capture_output=True, timeout=20)
+        except Exception:
+            _DRAWTHINGS_FALHA["em"] = time.time()
+            return False
+    # App já aberto sem API provavelmente está com o servidor desligado:
+    # 5 s confirmam. Recém-aberto ganha 30 s (o app leva alguns segundos).
+    limite = time.time() + min(espera, 5 if ja_aberto else 30)
     while time.time() < limite:
         if drawthings_disponivel():
             return True
-        time.sleep(2)
+        time.sleep(0.5)
+    _DRAWTHINGS_FALHA["em"] = time.time()
     return False
 
 
@@ -820,15 +841,26 @@ def gerar_imagem_local(cena, formato="post", seed=None, post_fn=None, saida_dir=
         largura, altura = ajuste.pop("width"), ajuste.pop("height")
     payload = {
         "prompt": prompt,
-        "negative_prompt": negativo,
+        # Com guidance 1 o Draw Things não roda o ramo incondicional: o
+        # negativo não muda a imagem, mas ainda é tokenizado/encodado.
+        # Mandar vazio (em vez de omitir) evita herdar o negativo da tela.
+        "negative_prompt": ("" if float(ajuste.get("guidance_scale", 1)) <= 1.0
+                            else negativo),
         "width": largura, "height": altura,
         "seed": int(seed) if seed is not None else -1,
         **ajuste,
     }
+    if ajuste_modelo:
+        # preset explícito vale de verdade: sem isto, "flux3-rapido" e
+        # "krea2-retrato" só mudavam passos/tamanho e herdavam o modelo
+        # que estivesse selecionado na tela do Draw Things.
+        payload["model"] = ajuste_modelo["modelo"]
     # override_settings derruba a API do Draw Things (422, provado 2026-12-11):
     # o modelo vale o selecionado no app, o preset manda passos/shift/tamanho.
-    if post_fn is None:
-        garantir_drawthings()
+    if post_fn is None and not garantir_drawthings():
+        raise RuntimeError(
+            "O Draw Things não respondeu na API local (127.0.0.1:7860). "
+            + DRAWTHINGS_PASSO)
     try:
         resposta = (post_fn or _post_drawthings)(payload)
     except Exception as e:

@@ -1,5 +1,9 @@
 import sys
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageChops
+try:
+    import numpy as np
+except Exception:  # Python sem numpy: mantém o caminho vetorial antigo
+    np = None
 # uso: tinta-no-papel.py <papel.png> <saida.png> ["linha1|linha2|linha3"] [tamanho=112] [centro_y=0.44] [assinatura_y=0.675] [tinta=46] [assinatura.png]
 src,out=sys.argv[1],sys.argv[2]
 LINES=(sys.argv[3] if len(sys.argv)>3 else "Eu e você,|não é assim|tão complicado.").split("|")
@@ -14,26 +18,48 @@ FLOOR=float(sys.argv[11]) if len(sys.argv)>11 else 0.0    # piso mínimo de tint
 bg=Image.open(src).convert("RGB");W,H=bg.size
 gray=bg.convert("L")
 low=gray.filter(ImageFilter.GaussianBlur(1.6))
-lowL=list(low.getdata()); m=sum(lowL)/len(lowL)
 # ---- mapa de deslocamento a partir do relevo do papel
 K=0.45
-dxs=[0.0]*(W*H); dys=[0.0]*(W*H)
-for y in range(1,H-1):
-    r=y*W
-    for x in range(1,W-1):
-        i=r+x
-        gx=(lowL[i+1]-lowL[i-1])*K; gy=(lowL[i+W]-lowL[i-W])*K
-        dxs[i]=3.0 if gx>3 else (-3.0 if gx<-3 else gx)
-        dys[i]=3.0 if gy>3 else (-3.0 if gy<-3 else gy)
-def remap(img):
-    px=list(img.getdata()); o=list(px)
+if np is not None:
+    # O mesmo mapa/reamostragem de antes, mas vetorizado: 3 remaps de
+    # 1024x1280 caíam de ~1,3 s para poucas dezenas de ms.
+    _low=np.asarray(low,dtype=np.float64)
+    m=float(_low.mean())
+    _gx=(_low[:,2:]-_low[:,:-2])*K
+    _gy=(_low[2:,:]-_low[:-2,:])*K
+    _dx=np.zeros_like(_low); _dx[:,1:-1]=np.clip(_gx,-3.0,3.0)
+    _dy=np.zeros_like(_low); _dy[1:-1,:]=np.clip(_gy,-3.0,3.0)
+    _xs=np.arange(W,dtype=np.float64)[None,:]
+    _ys=np.arange(H,dtype=np.float64)[:,None]
+    _sx=np.trunc(_xs+_dx+0.5).astype(np.int32)
+    _sy=np.trunc(_ys+_dy+0.5).astype(np.int32)
+    _ok=(_sx>=0)&(_sx<W)&(_sy>=0)&(_sy<H)
+    _sx=np.clip(_sx,0,W-1); _sy=np.clip(_sy,0,H-1)
+    def remap(img):
+        a=np.asarray(img)
+        o=a.copy()
+        fonte=a[_sy,_sx]
+        o[_ok]=fonte[_ok]
+        return Image.fromarray(o, img.mode)
+else:
+    lowL=list(low.getdata()); m=sum(lowL)/len(lowL)
+    dxs=[0.0]*(W*H); dys=[0.0]*(W*H)
     for y in range(1,H-1):
         r=y*W
         for x in range(1,W-1):
             i=r+x
-            sx=int(x+dxs[i]+0.5); sy=int(y+dys[i]+0.5)
-            if 0<=sx<W and 0<=sy<H: o[i]=px[sy*W+sx]
-    n=Image.new(img.mode,(W,H)); n.putdata(o); return n
+            gx=(lowL[i+1]-lowL[i-1])*K; gy=(lowL[i+W]-lowL[i-W])*K
+            dxs[i]=3.0 if gx>3 else (-3.0 if gx<-3 else gx)
+            dys[i]=3.0 if gy>3 else (-3.0 if gy<-3 else gy)
+    def remap(img):
+        px=list(img.getdata()); o=list(px)
+        for y in range(1,H-1):
+            r=y*W
+            for x in range(1,W-1):
+                i=r+x
+                sx=int(x+dxs[i]+0.5); sy=int(y+dys[i]+0.5)
+                if 0<=sx<W and 0<=sy<H: o[i]=px[sy*W+sx]
+        n=Image.new(img.mode,(W,H)); n.putdata(o); return n
 # ---- camada de texto (supersample)
 S=3
 layer=Image.new("L",(W*S,H*S),0);d=ImageDraw.Draw(layer)
@@ -50,18 +76,28 @@ _im=Image.open(SIGPATH)
 if _im.mode=='RGBA':                      # asset transparente do app: assenta sobre creme para detectar a tinta
     _cv=Image.new('RGB',_im.size,(243,239,231));_cv.paste(_im,(0,0),_im);sg=_cv
 else: sg=_im.convert('RGB')
-b0=sg.getpixel((5,5));w,h=sg.size;px=sg.load()
-inkm=Image.new('L',(w,h),0);redm=Image.new('L',(w,h),0);ip=inkm.load();rp=redm.load();reds=[]
-for y in range(h):
-    for x in range(w):
-        r,g,b=px[x,y];dd=abs(r-b0[0])+abs(g-b0[1])+abs(b-b0[2])
-        a_=int(max(0,min(1,(dd-50)/150))*255)
-        if r-(g+b)/2>55: rp[x,y]=a_; reds.append((r,g,b)) if a_>240 else None
-        else: ip[x,y]=a_
+if np is not None:
+    _sg=np.asarray(sg,dtype=np.float64); _b0=_sg[5,5]
+    _dd=np.abs(_sg-_b0).sum(axis=2)
+    _a=np.rint(np.clip((_dd-50)/150,0,1)*255).astype(np.uint8)
+    _verm=_sg[:,:,0]-(_sg[:,:,1]+_sg[:,:,2])/2>55
+    inkm=Image.fromarray((np.where(_verm,0,_a)).astype(np.uint8),'L')
+    redm=Image.fromarray((np.where(_verm,_a,0)).astype(np.uint8),'L')
+    _reds=_sg[_verm & (_a>240)]
+    redc=tuple(int(_reds[:,i].mean()) for i in range(3)) if len(_reds) else (190,35,45)
+else:
+    b0=sg.getpixel((5,5));w,h=sg.size;px=sg.load()
+    inkm=Image.new('L',(w,h),0);redm=Image.new('L',(w,h),0);ip=inkm.load();rp=redm.load();reds=[]
+    for y in range(h):
+        for x in range(w):
+            r,g,b=px[x,y];dd=abs(r-b0[0])+abs(g-b0[1])+abs(b-b0[2])
+            a_=int(max(0,min(1,(dd-50)/150))*255)
+            if r-(g+b)/2>55: rp[x,y]=a_; reds.append((r,g,b)) if a_>240 else None
+            else: ip[x,y]=a_
+    redc=tuple(int(sum(c[i] for c in reds)/len(reds)) for i in range(3)) if reds else (190,35,45)
 _all=ImageChops.lighter(inkm,redm).point(lambda v:255 if v>40 else 0).getbbox();_p=4
 bb=(max(0,_all[0]-_p),max(0,_all[1]-_p),min(inkm.width,_all[2]+_p),min(inkm.height,_all[3]+_p))
 inkm=inkm.crop(bb);redm=redm.crop(bb)
-redc=tuple(int(sum(c[i] for c in reds)/len(reds)) for i in range(3)) if reds else (190,35,45)
 U=max(1,round(912/inkm.width));uw,uh=inkm.width*U,inkm.height*U
 ink6=inkm.resize((uw,uh),Image.BICUBIC).filter(ImageFilter.GaussianBlur(4))
 ink6=ink6.point(lambda v:max(0,min(255,int((v-128)*3.0))))

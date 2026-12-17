@@ -54,8 +54,13 @@ try:
     import conhecimento
 except Exception:
     conhecimento = None
+try:
+    import instagram_intel
+except Exception:  # sem o módulo, o resto do app segue
+    instagram_intel = None
 
-VERSAO_AJUDANTE = 16
+VERSAO_AJUDANTE = 19
+INICIADO_EM = time.time()
 ENDPOINTS = ["/api/status", "/api/versao", "/api/buscar", "/api/abrir", "/api/fotos",
              "/api/midia/status", "/api/midia/foto", "/api/midia/gerar-imagem",
              "/api/midia/editorial", "/api/midia/recorte", "/api/midia/magica", "/api/midia/video", "/api/midia/video/status",
@@ -71,6 +76,9 @@ ENDPOINTS = ["/api/status", "/api/versao", "/api/buscar", "/api/abrir", "/api/fo
              "/api/instagram/publish", "/api/instagram/delete",
              "/api/instagram/connect", "/api/instagram/insights",
              "/api/ollama/chat",
+             "/api/painel/escolha", "/api/painel/estado", "/api/painel/criacao", "/api/painel/pedido",
+             "/api/painel/criacao/decisao", "/api/painel/pedido", "/api/painel/design", "/api/painel/editor",
+             "/api/painel/sugerir", "/api/painel/publicadas",
              "/api/workflow/catalogo", "/api/workflow/rabisco", "/api/workflow/rabisco-reels",
              "/api/workflow/rabisco/aprovar", "/api/workflow/rabisco/aprendizado",
              "/api/conversa", "/api/conversa/limpar", "/api/conhecimento/registrar",
@@ -93,7 +101,7 @@ INSTAGRAM_ROTAS = {  # rota local -> (método, rota no Worker)
     "/api/instagram/insights": ("GET", "/instagram/insights"),  # só leitura, pro painel
 }
 MAX_PROXY_BODY = 32 * 1024 * 1024  # publish é multipart com as imagens
-PROXY_TIMEOUTS = {"/instagram/publish": 175}  # a tela espera 180 s; carrossel de 7 telas leva mais que 58 s no Graph e o post saía sem a resposta voltar
+PROXY_TIMEOUTS = {"/instagram/publish": 290}  # a tela espera 180 s; carrossel de 7 telas leva mais que 58 s no Graph e o post saía sem a resposta voltar
 PROXY_TIMEOUT = 20
 UA = "VivioMedLocal/2.0 (app local no Mac do Victor; busca a pedido dele)"
 # APIs científicas (EBI/Europe PMC, NCBI) respondem 403 para UA de app
@@ -109,7 +117,13 @@ SPLASH_MODEL_SPEC = "unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M"
 SPLASH_PID_FILE = Path.home() / "IA-Local" / "logs" / "splash-managed.json"
 _SPLASH_LOCK = threading.Lock()
 _SPLASH_ULTIMO_USO = {"em": time.time()}
-SPLASH_OCIOSO_S = 15 * 60
+# 30 min: o modelo fica quente para a próxima sugestão/peça (o cold start
+# do Qwen custa ~6 s aqui). Imagem/vídeo continuam descarregando o Qwen
+# antes de começar, então a janela maior não atrapalha os motores pesados.
+SPLASH_OCIOSO_S = 30 * 60
+_SPLASH_STATUS_TTL = 0.5
+_SPLASH_STATUS_CACHE = {"em": 0.0, "dados": None}
+_SPLASH_STATUS_LOCK = threading.Lock()
 # Ponte OpenBot -> Splash (2026-12-14): o OpenBot aponta pro app do dock
 # (127.0.0.1:8765/v1), nunca direto pro Splash. Pedido de texto com o
 # Splash parado liga sozinho e espera; ocioso desliga e devolve a
@@ -119,6 +133,8 @@ SPLASH_SAIDA_MAX = 4096
 _SPLASH_ATIVOS = {"geracoes": 0}
 _SPLASH_ATIVOS_LOCK = threading.Lock()
 _SPLASH_STATS = []  # últimas gerações da ponte: tempo e tamanho, sem conteúdo
+SPLASH_ESFORCO_SUGESTAO = "none"  # respostas curtas: sem raciocínio longo
+SPLASH_ESFORCO_TEXTO = "low"      # post completo local: um pouco de raciocínio
 
 
 def fetch(url, timeout=TIMEOUT, accept="text/html,application/json", ua=None):
@@ -815,7 +831,21 @@ def limpar_conversa(marca=None):
     return _resposta_conversa(dados, pedida)
 
 
+def _recolher_splash_zumbi(pid):
+    """O Splash é filho deste processo. Depois de um os.execv o objeto
+    Popen se perde, mas o filho continua registrado; se ele morre e vira
+    zumbi, os.kill(pid, 0) ainda responde vivo. waitpid(WNOHANG) recolhe
+    o zumbi e libera o PID para uma próxima subida."""
+    try:
+        wpid, _ = os.waitpid(int(pid), os.WNOHANG)
+        return wpid == int(pid)
+    except (ChildProcessError, OSError):
+        return False
+
+
 def _splash_pid_valid(pid):
+    if _recolher_splash_zumbi(pid):
+        return False
     try:
         cmd = subprocess.run(["ps", "-p", str(int(pid)), "-o", "command="],
                              capture_output=True, text=True, timeout=3).stdout.strip()
@@ -851,7 +881,7 @@ def _splash_modelo_atual(models):
     return models[0] if models else None
 
 
-def splash_status():
+def _splash_status_calcular():
     info = {"ok": True, "ligado": False, "modelo_pronto": False,
             "gerenciado": False, "modelo": SPLASH_MODEL}
     try:
@@ -875,6 +905,29 @@ def splash_status():
     return info
 
 
+def splash_status(forcar=False):
+    """Status do Splash com cache curto. Cada chamada sem cache faz
+    /health + /v1/models + um `ps` só para confirmar o PID; num pedido de
+    sugestão isso rodava duas/três vezes. 0,5 s evita a repetição sem
+    esconder uma subida/queda real por mais que um piscar."""
+    if not forcar:
+        with _SPLASH_STATUS_LOCK:
+            dados = _SPLASH_STATUS_CACHE.get("dados")
+            if dados is not None and time.time() - _SPLASH_STATUS_CACHE["em"] < _SPLASH_STATUS_TTL:
+                return dict(dados)
+    info = _splash_status_calcular()
+    with _SPLASH_STATUS_LOCK:
+        _SPLASH_STATUS_CACHE["em"] = time.time()
+        _SPLASH_STATUS_CACHE["dados"] = dict(info)
+    return info
+
+
+def _invalidar_status_splash():
+    with _SPLASH_STATUS_LOCK:
+        _SPLASH_STATUS_CACHE["em"] = 0.0
+        _SPLASH_STATUS_CACHE["dados"] = None
+
+
 def _splash_processo_vivo():
     """PID do splash-managed.json ainda vivo? Evita duas subidas ao mesmo
     tempo: dois agentes pedindo juntos viravam dois `splash serve`, um
@@ -882,6 +935,8 @@ def _splash_processo_vivo():
     try:
         pid = int(json.loads(SPLASH_PID_FILE.read_text()).get("pid") or 0)
         if pid:
+            if _recolher_splash_zumbi(pid):
+                return None
             os.kill(pid, 0)
             return pid
     except Exception:
@@ -892,7 +947,7 @@ def _splash_processo_vivo():
 def iniciar_splash():
     _SPLASH_ULTIMO_USO["em"] = time.time()
     with _SPLASH_LOCK:
-        atual = splash_status()
+        atual = splash_status(forcar=True)
         if atual["ligado"]:
             return {**atual, "iniciado_agora": False, "mensagem": "O Splash já estava ligado."}
         if _splash_processo_vivo():
@@ -904,6 +959,8 @@ def iniciar_splash():
         logs.mkdir(parents=True, exist_ok=True)
         comando = [SPLASH_BIN, "serve", "--model", SPLASH_MODEL_SPEC,
                    "--max-memory", "32G", "--max-context", "64K", "--state-format", "bf16",
+                   "--idle-release", f"{SPLASH_OCIOSO_S // 60}m",
+                   "--persistent-cache",
                    "--allowed-origin", "http://127.0.0.1:8765",
                    "--allowed-origin", "http://localhost:8765",
                    "--served-model-name", SPLASH_MODEL]
@@ -916,6 +973,7 @@ def iniciar_splash():
             SPLASH_PID_FILE.write_text(json.dumps({"pid": proc.pid, "pgid": proc.pid,
                                                     "started": datetime.now().isoformat(timespec="seconds")}))
             (logs / "splash.pid").write_text(str(proc.pid))
+            _invalidar_status_splash()
             return {"ok": True, "ligado": True, "modelo_pronto": False,
                     "gerenciado": True, "modelo": SPLASH_MODEL, "iniciado_agora": True,
                     "mensagem": "Splash iniciado; aguardando carregar o modelo."}
@@ -936,10 +994,17 @@ def parar_splash():
             pgid = os.getpgid(pid)
             if pgid != pid:
                 raise RuntimeError("grupo de processo inesperado; parada cancelada por segurança")
-            os.killpg(pgid, signal.SIGTERM)
+            if not _recolher_splash_zumbi(pid):
+                try:
+                    os.killpg(pgid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
             fim = time.time() + 20
             vivo = True
             while time.time() < fim:
+                if _recolher_splash_zumbi(pid):
+                    vivo = False
+                    break
                 try:
                     os.kill(pid, 0)
                 except ProcessLookupError:
@@ -959,6 +1024,7 @@ def parar_splash():
                         path.unlink(missing_ok=True)
                 except Exception:
                     pass
+            _invalidar_status_splash()
             return {"ok": True, "ligado": False, "modelo_pronto": False,
                     "gerenciado": False, "modelo": SPLASH_MODEL, "mensagem": "Splash desligado; memória do modelo liberada."}
         except Exception as e:
@@ -1015,7 +1081,7 @@ def garantir_splash_pronto(timeout_s=300):
                 raise RuntimeError("Não consegui ligar o Splash neste Mac: "
                                    + str(r.get("erro") or "erro desconhecido")
                                    + ". Confira o app Texto no Traço e tente de novo.")
-        time.sleep(2)
+        time.sleep(0.5)  # cold start do Qwen leva ~6 s; não perder 1–2 s no polling
     if _splash_sem_memoria():
         raise RuntimeError("O Splash não subiu: memória do Mac cheia "
                            "(outro motor pesado aberto, como o Draw Things). "
@@ -1109,17 +1175,23 @@ def buscar_estudos_recentes():
 
 
 
-def _chamar_splash(mensagens, timeout):
+def _chamar_splash(mensagens, timeout, reasoning=None, max_tokens=4096,
+                   thinking_budget=None):
     _SPLASH_ULTIMO_USO["em"] = time.time()
     # Usa O MESMO modelo que já está ligado no Splash, com o id que ele
     # anuncia. Desligado de verdade continua erro honesto, sem religar.
     estado = splash_status()
     if not estado.get("modelo_pronto"):
         raise RuntimeError("O modelo local está desligado no Splash.")
-    body = json.dumps({
+    corpo = {
         "model": estado["modelo"], "messages": mensagens, "stream": False,
-        "temperature": 0.35, "max_tokens": 4096,
-    }).encode("utf-8")
+        "temperature": 0.35, "max_tokens": int(max_tokens or 4096),
+    }
+    if reasoning:
+        corpo["reasoning_effort"] = reasoning
+    if thinking_budget is not None:
+        corpo["thinking_token_budget"] = int(thinking_budget)
+    body = json.dumps(corpo).encode("utf-8")
     req = urllib.request.Request(
         SPLASH_URL + "/v1/chat/completions", data=body,
         headers={"Content-Type": "application/json", "User-Agent": UA})
@@ -1144,12 +1216,15 @@ def _chamar_ollama(mensagens, timeout):
     return ((payload.get("message") or {}).get("content") or "").strip()
 
 
-def chamar_modelo(mensagens, timeout=240):
+def chamar_modelo(mensagens, timeout=240, reasoning=None, max_tokens=4096,
+                  thinking_budget=None):
     # Texto entra na fila dos motores: se imagem/vídeo está produzindo,
     # espera terminar em vez de brigar pela memória. O Splash recarrega
     # os pesos sob demanda depois de um descarregamento.
     with motor_pesado("texto"):
-        texto = _chamar_splash(mensagens, timeout)
+        texto = _chamar_splash(mensagens, timeout, reasoning=reasoning,
+                               max_tokens=max_tokens,
+                               thinking_budget=thinking_budget)
         if not texto:
             raise RuntimeError("O Splash respondeu vazio; confira o modelo local.")
         return texto
@@ -1678,7 +1753,9 @@ def descarregar_qwen(progresso=None):
         r = parar_splash()
         if r.get("ok"):
             metodo = "parar Splash gerenciado pelo app"
-    time.sleep(2)
+    # O POST /v1/memory/release só responde depois que o Splash liberou os
+    # pesos; 2 s fixos aqui atrasavam toda produção de imagem sem motivo.
+    time.sleep(0.2)
     depois = _memoria_snapshot()
     liberado = metodo is not None
     if liberado:
@@ -2020,7 +2097,8 @@ def ciclo_teste_motores():
     erro = None
     try:
         resposta = chamar_modelo(
-            [{"role": "user", "content": "Responda só: ok"}], timeout=300)
+            [{"role": "user", "content": "Responda só: ok"}], timeout=300,
+            reasoning="none", max_tokens=32)
     except Exception as e:
         erro = str(e)
     return {"ok": bool(liberacao.get("liberado")) and bool(resposta),
@@ -2033,12 +2111,12 @@ def ciclo_teste_motores():
 # Pedido do Victor (2026-12-11): monitorar o que criamos e quanto consome,
 # nada pesado rodando 24h. A base de conhecimento BM25 é só arquivo e busca
 # sob demanda dentro deste ajudante: sem processo próprio, sem embedding
-# residente. O Qwen (Splash) carrega ao usar o Ême e desliga após 15 min
+# residente. O Qwen (Splash) carrega ao usar o Ême e desliga após 30 min
 # ocioso. Draw Things/LTX/ComfyUI só ao produzir.
 _GRUPOS_CONSUMO = [
     ("Ajudante do app (Ême + base de conhecimento)", ("agente-local.py",), "24h, leve"),
     ("Vigia de jobs", ("IA-Local/jobs/watcher.py",), "24h, leve"),
-    ("Qwen no Splash (modelo de texto)", ("server.server", "splash serve"), "só ao usar o Ême; desliga após 15 min ocioso"),
+    ("Qwen no Splash (modelo de texto)", ("server.server", "splash serve"), "só ao usar o Ême; desliga após 30 min ocioso"),
     ("Ollama", ("ollama",), "só se chamado"),
     ("Draw Things (imagem)", ("Draw Things.app",), "só ao produzir imagem"),
     ("ComfyUI / LTX (vídeo)", ("comfyui", "ComfyUI", "ltx"), "só ao produzir vídeo"),
@@ -2097,7 +2175,7 @@ def _foto_consumo_inicial():
 
 
 def _vigia_ociosidade_splash():
-    """Qwen não fica residente: 15 min sem uso e sem job = desliga e
+    """Qwen não fica residente: 30 min sem uso e sem job = desliga e
     libera a memória. Religa sozinho na próxima mensagem ao Ême."""
     while True:
         time.sleep(60)
@@ -2202,6 +2280,7 @@ def _novo_job(fn, cancelavel=False, tipo="midia"):
                 _jobs[job_id].update({"status": "pronto", "resultado": resultado,
                                       "terminado_em_ts": time.time(),
                                       "decorrido_s": round(time.time() - criado_ts, 1)})
+            _guardar_ultima(_jobs[job_id].get("tipo"), resultado)
         except Exception as e:
             with _jobs_lock:
                 if _jobs[job_id].get("status") == "cancelado":
@@ -2405,7 +2484,10 @@ def _job_rabisco_reels(payload, progresso=None):
                 "duracao": video["duracao"], "telas": 1}
     with motor_pesado("imagem", progresso):
         import poesia_papel
-        peca = poesia_papel.produzir(frase, estilo="traco", cena=cena,
+        _estilo = str(payload.get("estilo") or "traco").strip().lower()
+        if _estilo not in poesia_papel.ESTILOS:
+            _estilo = "traco"
+        peca = poesia_papel.produzir(frase, estilo=_estilo, cena=cena,
                                      seed=payload.get("seed"),
                                      progresso=progresso)
         video = midia.animar_peca_rabisco(peca["base"], peca["arquivo"], frase,
@@ -2413,6 +2495,22 @@ def _job_rabisco_reels(payload, progresso=None):
     return {"ok": True, **peca, "video": {**video, "url": "/midia/" + video["nome"]},
             "url": "/midia/" + video["nome"], "nome": video["nome"],
             "duracao": video["duracao"], "telas": 1}
+
+
+def _job_workflow_rabisco(frase, conceito_id=None, estilo=None, cena=None,
+                          seed=None, progresso=None):
+    """Mesma fila dos outros jobs de imagem: descarrega o Qwen e serializa
+    com vídeo/imagem antes de entregar o Draw Things."""
+    with motor_pesado("imagem", progresso):
+        return workflows.produzir_rabisco(
+            frase, conceito_id, progresso=progresso, estilo=estilo,
+            cena=cena, seed=seed)
+
+
+def _job_workflow_editorial(marca, cena, manchete, apoio="", progresso=None):
+    with motor_pesado("imagem", progresso):
+        return workflows.produzir_editorial(
+            marca, cena, manchete, apoio, progresso=progresso)
 
 
 def _job_instalar_modelo_video(payload=None, progresso=None, cancel_event=None):
@@ -2430,6 +2528,1220 @@ def _job_video(payload, progresso=None, cancel_event=None):
                                     cancel_event=cancel_event)
 
 
+# ------------------------------------------------- painel por marca (2026-12-15)
+# O Texto no Traco nao inicia nada: so mostra o que o motor esta fazendo,
+# as pecas que sairam e, no fim, guarda como o Victor quer postar. Estado
+# separado por marca: rabisco, viviomed e webdiet nao se misturam.
+ESCOLHAS_POST = Path(__file__).resolve().parent / "escolhas-post.json"
+SAIDAS_PAINEL = Path.home() / "IA-Local" / "saidas"
+_PREFIXO_MARCA = {"rabisco": "rabisco", "viviomed": "viviomed", "webdiet": "webdiet"}
+def _marca_do_tipo(tipo):
+    t = str(tipo or "").lower()
+    for m in _PREFIXO_MARCA:
+        if m in t:
+            return m
+    return ""
+def _ler_escolhas():
+    try:
+        return json.loads(ESCOLHAS_POST.read_text(encoding="utf-8")) or {}
+    except (OSError, ValueError):
+        return {}
+ULTIMAS_ARQ = Path(__file__).resolve().parent / "ultima-producao.json"
+def _guardar_ultima(tipo, resultado):
+    """Guarda a ultima peca por marca: o painel reabre com ela mesmo depois
+    de reiniciar o ajudante (os jobs vivem so na memoria)."""
+    marca = _marca_do_tipo(tipo)
+    if not marca or not isinstance(resultado, dict):
+        return
+    try:
+        dados = json.loads(ULTIMAS_ARQ.read_text(encoding="utf-8")) if ULTIMAS_ARQ.exists() else {}
+    except (OSError, ValueError):
+        dados = {}
+    dados[marca] = {"tipo": tipo, "resultado": resultado,
+                    "em": datetime.now().isoformat(timespec="seconds")}
+    try:
+        tmp = str(ULTIMAS_ARQ) + ".tmp"
+        Path(tmp).write_text(json.dumps(dados, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, str(ULTIMAS_ARQ))
+    except OSError:
+        pass
+def _ler_ultima(marca):
+    try:
+        return (json.loads(ULTIMAS_ARQ.read_text(encoding="utf-8")) or {}).get(marca)
+    except (OSError, ValueError):
+        return None
+
+# Cache curto da pasta de saídas: o painel pergunta o estado a cada 2,5 s e,
+# sem cache, cada pergunta fazia stat() em todos os arquivos de
+# ~/IA-Local/saidas para achar as 12 peças recentes de cada marca. Uma varredura
+# a cada 5 s atende as duas marcas com folga; peça nova aparece na jornada
+# pelo estado da criação, então a defasagem da listagem lateral é invisível.
+_PECAS_TTL = 5.0
+_PECAS_CACHE = {"ts": 0.0, "lista": None}
+_PECAS_LOCK = threading.Lock()
+_EXTENSOES_PECA = (".png", ".jpg", ".jpeg", ".mp4")
+
+def _pecas_recentes(marca):
+    """Últimas 12 peças de mídia da marca em SAIDAS_PAINEL, por data."""
+    with _PECAS_LOCK:
+        agora = time.monotonic()
+        if _PECAS_CACHE["lista"] is None or agora - _PECAS_CACHE["ts"] > _PECAS_TTL:
+            por_marca = {}
+            try:
+                arquivos = []
+                for arq in SAIDAS_PAINEL.iterdir():
+                    try:
+                        st = arq.stat()
+                    except OSError:
+                        continue
+                    if arq.suffix.lower() in _EXTENSOES_PECA:
+                        arquivos.append((st.st_mtime, arq))
+                for m, prefixo in _PREFIXO_MARCA.items():
+                    meus = sorted(((mt, a) for mt, a in arquivos
+                                   if a.name.startswith(prefixo)),
+                                  key=lambda par: par[0], reverse=True)[:12]
+                    por_marca[m] = [{"nome": a.name, "url": "/midia/" + a.name,
+                                     "video": a.suffix.lower() == ".mp4",
+                                     "quando": datetime.fromtimestamp(mt).strftime("%d/%m %H:%M")}
+                                    for mt, a in meus]
+            except OSError:
+                por_marca = {}
+            _PECAS_CACHE["lista"] = por_marca
+            _PECAS_CACHE["ts"] = agora
+        return list(_PECAS_CACHE["lista"].get(marca) or [])
+
+def painel_estado(marca):
+    marca = (str(marca or "rabisco").lower())
+    if marca not in _PREFIXO_MARCA:
+        marca = "rabisco"
+    with _jobs_lock:
+        jobs = list(_jobs.values())
+    meus = [j for j in jobs if _marca_do_tipo(j.get("tipo")) == marca]
+    meus.sort(key=lambda j: j.get("criado_em_ts") or 0, reverse=True)
+    atual = None
+    for j in meus:
+        if j.get("status") == "rodando":
+            atual = j
+            break
+    ultimo = meus[0] if meus else None
+    pecas = _pecas_recentes(marca)
+    if ultimo is None:
+        guardada = _ler_ultima(marca)
+        if guardada:
+            ultimo = {"tipo": guardada.get("tipo"), "status": "pronto",
+                      "resultado": guardada.get("resultado"), "guardada": True}
+    todas = _ler_criacoes().get(marca, [])
+    criacoes = [c for c in todas if c.get("estado") != "descartada"]
+    descartadas = [c for c in todas if c.get("estado") == "descartada"]
+    resumo = {estado: sum(1 for c in todas if c.get("estado") == estado)
+              for estado in ("produzindo", "pronta", "publicada", "descartada")}
+    return {"ok": True, "marca": marca, "atual": atual, "ultimo": ultimo,
+            "pecas": pecas, "criacoes": criacoes,
+            "descartadas": descartadas[:12], "resumo": resumo,
+            "historico": _historico_variacao(todas),
+            "ias": [{"id": k, "nome": v["nome"], "modo": v["modo"],
+                     "onde": v["onde"], "nota": v["nota"]}
+                    for k, v in IAS_PAINEL.items()],
+            "escolha": _ler_escolhas().get(marca)}
+def salvar_escolha(marca, formato, destino, quando, peca="", estilo="", legenda="", aprovado=False):
+    marca = str(marca or "").lower()
+    if marca not in _PREFIXO_MARCA:
+        raise ValueError("Marca desconhecida.")
+    escolhas = _ler_escolhas()
+    escolhas[marca] = {"formato": str(formato or ""), "destino": str(destino or ""),
+                       "quando": str(quando or ""), "peca": str(peca or ""),
+                       "estilo": str(estilo or ""), "legenda": str(legenda or ""),
+                       "aprovado": bool(aprovado),
+                       "em": datetime.now().isoformat(timespec="seconds")}
+    tmp = str(ESCOLHAS_POST) + ".tmp"
+    Path(tmp).write_text(json.dumps(escolhas, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, str(ESCOLHAS_POST))
+    return escolhas[marca]
+
+
+# --- criações que chegam prontas ou em produção (acompanhador, 15/12) ---
+# Nada inicia no app. A criação nasce fora (Muse, Grok, Claude, Manus,
+# OpenBot) e é registrada aqui, na jornada da marca certa, com estado
+# produzindo/pronta/publicada. O app só mostra e, no fim, deixa o Victor
+# escolher como postar. Registro separado por marca: nada vaza de uma
+# jornada pra outra.
+CRIACOES_ARQ = Path(__file__).resolve().parent / "criacoes.json"
+_CRIACOES_LOCK = threading.Lock()
+_ESTADOS_CRIACAO = ("produzindo", "pronta", "publicada", "descartada")
+
+def _ler_criacoes():
+    try:
+        dados = json.loads(CRIACOES_ARQ.read_text(encoding="utf-8")) or {}
+    except (OSError, ValueError):
+        dados = {}
+    return {m: list(dados.get(m) or []) for m in ("rabisco", "viviomed", "webdiet")}
+
+def _gravar_criacoes(dados):
+    tmp = str(CRIACOES_ARQ) + ".tmp"
+    Path(tmp).write_text(json.dumps(dados, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, str(CRIACOES_ARQ))
+
+
+# --- inteligência do Instagram: o que já está publicado não volta pra fila ---
+# O app não pode confiar só no que está marcado localmente: a conta pode
+# receber post por fora (Muse, Instagram, agendador antigo). O feed do Worker
+# é a fonte da verdade. Cache em disco, sincronização de fundo, ingestão das
+# leituras do próprio painel e reconciliação das criações ativas.
+IG_CACHE_ARQ = Path(__file__).resolve().parent / "instagram-cache.json"
+IG_CONTAS = {"viviomed": "viviomed", "rabisco": "vicmartellacci"}
+IG_MARCA_POR_CONTA = {v: k for k, v in IG_CONTAS.items()}
+IG_SYNC_SEGUNDOS = max(60, int(os.environ.get("TNT_IG_SYNC_S", "300") or 300))
+IG_FEED_TTL = 90
+_IG_DADOS_LOCK = threading.Lock()
+_IG_FETCH_LOCK = threading.RLock()
+
+
+class CriacaoRepetida(ValueError):
+    """A criação que chegou repete uma publicação já existente."""
+    def __init__(self, mensagem, publicacao=None, motivo=""):
+        super().__init__(mensagem)
+        self.publicacao = publicacao or {}
+        self.motivo = motivo
+
+
+def _ig_cache_ler():
+    try:
+        dados = json.loads(IG_CACHE_ARQ.read_text(encoding="utf-8")) or {}
+    except (OSError, ValueError):
+        dados = {}
+    if not isinstance(dados, dict):
+        dados = {}
+    dados["versao"] = 1
+    dados.setdefault("marcas", {})
+    return dados
+
+
+def _ig_cache_gravar(dados):
+    tmp = str(IG_CACHE_ARQ) + ".tmp"
+    Path(tmp).write_text(json.dumps(dados, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, str(IG_CACHE_ARQ))
+
+
+def _ig_agora():
+    return datetime.now().isoformat(timespec="seconds")
+
+
+def _ig_gravar_feed(marca, feed, quando=None):
+    if not isinstance(feed, dict) or feed.get("connected") is False:
+        return False
+    agora = time.time()
+    with _IG_DADOS_LOCK:
+        dados = _ig_cache_ler()
+        m = dados["marcas"].setdefault(marca, {})
+        m["feed"] = feed
+        m["feed_em"] = quando or _ig_agora()
+        m["feed_ts"] = agora
+        m["feed_erro"] = ""
+        # Memória rolante: mesmo que o Graph devolva só os últimos N um dia,
+        # tudo que já foi visto na conta fica sabido como publicado. Guarda
+        # só os campos usados na comparação/prompt (nada de URL assinada).
+        try:
+            vistos = {str(p.get("id")): p for p in (m.get("historico") or [])
+                      if isinstance(p, dict) and p.get("id")}
+            for p in (feed.get("media") or []):
+                if not isinstance(p, dict) or not p.get("id"):
+                    continue
+                vistos[str(p["id"])] = {
+                    k: p.get(k) for k in ("id", "caption", "timestamp",
+                                         "permalink", "media_type")
+                    if p.get(k) is not None}
+            m["historico"] = sorted(
+                vistos.values(), key=lambda x: str(x.get("timestamp") or ""),
+                reverse=True)[:500]
+        except Exception:
+            pass
+        _ig_cache_gravar(dados)
+    return True
+
+
+def _ig_gravar_insights(marca, insights, quando=None):
+    if not isinstance(insights, dict) or insights.get("connected") is False:
+        return False
+    agora = time.time()
+    with _IG_DADOS_LOCK:
+        dados = _ig_cache_ler()
+        m = dados["marcas"].setdefault(marca, {})
+        m["insights"] = insights
+        m["insights_em"] = quando or _ig_agora()
+        m["insights_ts"] = agora
+        m["insights_erro"] = ""
+        _ig_cache_gravar(dados)
+    return True
+
+
+def _ig_anotar_erro(marca, campo, erro):
+    try:
+        with _IG_DADOS_LOCK:
+            dados = _ig_cache_ler()
+            m = dados["marcas"].setdefault(marca, {})
+            m[campo] = str(erro or "")[:240]
+            _ig_cache_gravar(dados)
+    except Exception:
+        pass
+
+
+def _ig_marca_publicados(marca, cache=None, criacoes=None):
+    if instagram_intel is None or marca not in IG_CONTAS:
+        return []
+    cache = cache if cache is not None else _ig_cache_ler()
+    m = (cache.get("marcas") or {}).get(marca) or {}
+    feed = _ig_feed_efetivo(m)
+    if criacoes is None:
+        criacoes = _ler_criacoes().get(marca, [])
+    return instagram_intel.listar_publicados(feed, criacoes)
+
+
+def _ig_feed_efetivo(m):
+    """Feed atual + o que já foi visto na conta antes (histórico rolante)."""
+    atual = m.get("feed") or {}
+    media = [p for p in (atual.get("media") or []) if isinstance(p, dict)]
+    vistos = {str(p.get("id")) for p in media if p.get("id")}
+    for p in (m.get("historico") or []):
+        if isinstance(p, dict) and p.get("id") and str(p.get("id")) not in vistos:
+            media.append(p)
+    return {**atual, "media": media}
+
+
+def _ig_texto_publicados(marca, criacoes=None, limite=25):
+    if instagram_intel is None:
+        return ""
+    pubs = _ig_marca_publicados(marca, criacoes=criacoes)
+    return instagram_intel.texto_publicados(pubs, limite=limite)
+
+
+def _ig_melhores_texto(marca, limite=3):
+    if instagram_intel is None:
+        return []
+    m = (_ig_cache_ler().get("marcas") or {}).get(marca) or {}
+    try:
+        return instagram_intel.melhores_posts(m.get("feed") or {},
+                                               m.get("insights") or {}, limite)
+    except Exception:
+        return []
+
+
+def _ig_reconciliar(marca):
+    """Incorpora o feed ao estado local: pronta/produzindo que já está no
+    Instagram vira publicada. Devolve as mudanças (para log/testes)."""
+    if instagram_intel is None or marca not in IG_CONTAS:
+        return []
+    feed = ((_ig_cache_ler().get("marcas") or {}).get(marca) or {}).get("feed") or {}
+    with _CRIACOES_LOCK:
+        dados = _ler_criacoes()
+        pubs = instagram_intel.listar_publicados(feed, dados.get(marca, []))
+        mudancas = instagram_intel.reconciliar(dados.get(marca, []), pubs)
+        if mudancas:
+            _gravar_criacoes(dados)
+        return mudancas
+
+
+def _ig_sincronizar(marca, incluir_insights=False, timeout=None):
+    """Busca o feed (e, opcionalmente, insights) do Worker e reconcilia."""
+    if instagram_intel is None or marca not in IG_CONTAS:
+        return {"ok": False, "erro": "Marca sem conta do Instagram configurada."}
+    if not _chave_salva():
+        return {"ok": False, "erro": "Sem chave do Instagram neste Mac."}
+    conta = IG_CONTAS[marca]
+    resultado = {"ok": False, "marca": marca}
+    with _IG_FETCH_LOCK:
+        try:
+            status, _tipo, corpo = proxy_instagram(
+                "GET", "/api/instagram/feed", {"X-TNT-Conta": conta}, b"",
+                timeout=timeout)
+            if status == 200:
+                feed = json.loads(corpo.decode("utf-8"))
+                if feed.get("connected") is False:
+                    _ig_anotar_erro(marca, "feed_erro", "Instagram não conectado.")
+                elif _ig_gravar_feed(marca, feed):
+                    resultado.update({"ok": True, "feed": True})
+                    resultado["mudancas"] = _ig_reconciliar(marca)
+            else:
+                _ig_anotar_erro(marca, "feed_erro", "Worker respondeu HTTP " + str(status))
+        except Exception as e:
+            _ig_anotar_erro(marca, "feed_erro", e)
+        if incluir_insights:
+            try:
+                status, _tipo, corpo = proxy_instagram(
+                    "GET", "/api/instagram/insights", {"X-TNT-Conta": conta}, b"",
+                    timeout=timeout)
+                if status == 200:
+                    insights = json.loads(corpo.decode("utf-8"))
+                    if insights.get("connected") is False:
+                        _ig_anotar_erro(marca, "insights_erro", "Instagram não conectado.")
+                    elif _ig_gravar_insights(marca, insights):
+                        resultado["insights"] = True
+                else:
+                    _ig_anotar_erro(marca, "insights_erro", "Worker respondeu HTTP " + str(status))
+            except Exception as e:
+                _ig_anotar_erro(marca, "insights_erro", e)
+    return resultado
+
+
+def _ig_garantir_recente(marca, idade=IG_FEED_TTL, timeout=None):
+    """Para registro/pedido: se o feed guardado está velho, tenta atualizar
+    agora. Falha de rede cai para o cache; nunca impede o fluxo local."""
+    if marca not in IG_CONTAS or instagram_intel is None or not _chave_salva():
+        return {"ok": False, "cache": True}
+    m = (_ig_cache_ler().get("marcas") or {}).get(marca) or {}
+    if time.time() - float(m.get("feed_ts") or 0) < idade:
+        return {"ok": True, "cache": True}
+    # Não deixa um registro esperando a sincronização de fundo (que também
+    # busca insights) por muito tempo: espera um pouco e cai pro cache.
+    if not _IG_FETCH_LOCK.acquire(timeout=4):
+        return {"ok": False, "cache": True, "ocupado": True}
+    try:
+        m = (_ig_cache_ler().get("marcas") or {}).get(marca) or {}
+        if time.time() - float(m.get("feed_ts") or 0) < idade:
+            return {"ok": True, "cache": True}
+        return _ig_sincronizar(marca, timeout=timeout)
+    finally:
+        _IG_FETCH_LOCK.release()
+
+
+def _ig_sincronizar_depois(marca, atraso=2.0, incluir_insights=False):
+    if marca not in IG_CONTAS:
+        return
+    def correr():
+        time.sleep(atraso)
+        try:
+            _ig_sincronizar(marca, incluir_insights=incluir_insights, timeout=12)
+        except Exception:
+            pass
+    threading.Thread(target=correr, daemon=True).start()
+
+
+def _ig_absorver_resposta(method, path, conta, status, corpo):
+    """Aproveita uma leitura do próprio painel e invalida após publicação."""
+    marca = IG_MARCA_POR_CONTA.get(str(conta or ""))
+    if not marca:
+        return
+    try:
+        if method == "GET" and status == 200 and path in (
+                "/api/instagram/feed", "/api/instagram/insights"):
+            payload = json.loads(corpo.decode("utf-8"))
+            if path.endswith("/feed"):
+                if _ig_gravar_feed(marca, payload):
+                    _ig_reconciliar(marca)
+            else:
+                _ig_gravar_insights(marca, payload)
+        elif method == "POST" and 200 <= status < 300 and path in (
+                "/api/instagram/publish", "/api/instagram/delete"):
+            _ig_sincronizar_depois(marca, atraso=2.5)
+    except Exception:
+        pass
+
+
+def _ig_vigia():
+    """Mantém o feed/insights atualizados mesmo com o painel fechado."""
+    time.sleep(2)
+    ciclo = 0
+    while True:
+        for marca in IG_CONTAS:
+            try:
+                _ig_sincronizar(marca, incluir_insights=(ciclo % 3 == 0), timeout=12)
+            except Exception:
+                pass
+        ciclo += 1
+        time.sleep(IG_SYNC_SEGUNDOS)
+
+
+def painel_publicadas(marca):
+    marca = str(marca or "rabisco").lower()
+    if marca not in IG_CONTAS:
+        raise ValueError("Marca sem conta do Instagram configurada.")
+    cache = _ig_cache_ler()
+    m = (cache.get("marcas") or {}).get(marca) or {}
+    ids_atuais = {str(p.get("id")) for p in ((m.get("feed") or {}).get("media") or [])
+                  if isinstance(p, dict) and p.get("id")}
+    pubs = _ig_marca_publicados(marca, cache=cache)
+    itens = []
+    for p in pubs:
+        itens.append({
+            "id": p.get("id") or "",
+            "local_id": p.get("local_id") or "",
+            "titulo": p.get("titulo") or "",
+            "primeira": p.get("primeira") or "",
+            "legenda": str(p.get("legenda") or "")[:1200],
+            "quando": p.get("quando") or "",
+            "quando_local": (instagram_intel.quando_local(p.get("quando"))
+                             if instagram_intel else p.get("quando") or ""),
+            "link": p.get("link") or "",
+            "media_type": p.get("media_type") or "",
+            "origem": p.get("origem") or "",
+            "fora_do_feed": bool(p.get("fora_do_feed")
+                                 or (p.get("origem") in ("instagram", "instagram+local")
+                                     and str(p.get("id")) not in ids_atuais)),
+        })
+    return {
+        "ok": True, "marca": marca, "conta": IG_CONTAS.get(marca, ""),
+        "sincronizado_em": m.get("feed_em") or "",
+        "feed_ts": m.get("feed_ts") or 0,
+        "insights_em": m.get("insights_em") or "",
+        "erro": m.get("feed_erro") or "",
+        "total": len(itens), "publicados": itens,
+        "melhores": _ig_melhores_texto(marca, 5),
+    }
+
+
+# --- início da jornada: escolher a IA (Victor, 15/12) ---
+# Muse pega sozinha na ronda de 10 min. IA local leve produz só texto,
+# aqui no Mac. Manus, Grok e Claude não têm caminho automático hoje: o
+# pedido nasce pronto pra colar, com dono e hora, sem fingir andamento.
+IAS_PAINEL = {
+    "muse":   {"nome": "Muse", "modo": "auto",
+               "onde": "Muse · ronda de 10 min",
+               "nota": "pega sozinha em até 10 min e produz a peça inteira"},
+    "manus":  {"nome": "Manus", "modo": "manual",
+               "onde": "Manus · pedido pronto pra colar",
+               "nota": "sem caminho automático: copie o pedido e cole na Manus"},
+    "grok":   {"nome": "Grok", "modo": "manual",
+               "onde": "Grok · pedido pronto pra colar",
+               "nota": "sem caminho automático: copie o pedido e cole no Grok"},
+    "claude": {"nome": "Claude", "modo": "manual",
+               "onde": "Claude · pedido pronto pra colar",
+               "nota": "sem caminho automático: copie o pedido e cole no Claude"},
+    "local":  {"nome": "IA local leve", "modo": "texto",
+               "onde": "neste Mac · Qwen local, só texto",
+               "nota": "proposta de post ou story em texto, sem imagem"},
+}
+
+def _combo_visual(c):
+    combo = str(c.get("combo") or "").strip()
+    if combo:
+        return combo
+    partes = [str(c.get(k) or "").strip()
+              for k in ("estilo", "modelo_post", "formato")]
+    frase = str(c.get("frase") or "").strip()
+    if frase:
+        partes.append('frase "' + frase[:60] + '"')
+    return " · ".join(x for x in partes if x) or str(c.get("titulo") or "")[:80]
+
+def _historico_variacao(lista):
+    """O que já foi proposto, aprovado ou negado nesta marca, pra variar."""
+    out = []
+    for c in lista[:14]:
+        out.append({"titulo": str(c.get("titulo") or "")[:90],
+                    "estado": c.get("estado") or "",
+                    "combo": _combo_visual(c),
+                    "formato": c.get("formato") or "",
+                    "em": c.get("em") or ""})
+    return out
+
+def _texto_variacao(marca, dados):
+    hist = _historico_variacao(dados.get(marca, []))
+    combos = [h["combo"] for h in hist if h["combo"]][:6]
+    base = ("Variação obrigatória: propor arte correlata ao que já funcionou, "
+            "mas visivelmente diferente. Nunca repetir o mesmo combo visual "
+            "(estilo + formato + frase); arte parecida demais com a anterior reprova.")
+    if combos:
+        base += " Combos recentes a não repetir: " + "; ".join(combos) + "."
+    # Inteligência do que já está no ar. Atualizado pelo feed/conferência do
+    # Instagram; entra em todo pedido e em toda refação, não só no painel.
+    publicados = _ig_texto_publicados(marca, criacoes=dados.get(marca, []), limite=25)
+    if publicados:
+        base += (" Já publicados no Instagram desta marca (não proponha de novo, "
+                 "não repita legenda, título nem o mesmo tema/ângulo; o app "
+                 "rejeita peça repetida): " + publicados + ".")
+    try:
+        melhores = _ig_melhores_texto(marca, 3)
+    except Exception:
+        melhores = []
+    if melhores:
+        base += (" Posts de maior alcance recentes (use como referência de estilo "
+                 "e tema que funciona, sem repetir): "
+                 + " | ".join((x.get("primeira") or "")[:120]
+                              + " (alcance " + str(x.get("alcance") or 0) + ")"
+                              for x in melhores) + ".")
+    return base
+
+def _etapa_da_ia(ia):
+    info = IAS_PAINEL[ia]
+    if info["modo"] == "auto":
+        return "Pedido disparado pra Muse"
+    if info["modo"] == "texto":
+        return "IA local escrevendo a proposta em texto"
+    return "Pedido pronto pra colar na " + info["nome"]
+
+def _atualizar_criacao(marca, cid, campos):
+    with _CRIACOES_LOCK:
+        dados = _ler_criacoes()
+        alvo = next((c for c in dados[marca] if c.get("id") == cid), None)
+        if alvo is None:
+            return None
+        alvo.update(campos)
+        alvo["etapa_em"] = datetime.now().isoformat(timespec="seconds")
+        _gravar_criacoes(dados)
+        return alvo
+
+def _produzir_texto_local(marca, cid, pedido):
+    """IA local leve: só texto. Proposta de post/story com 3 frases e
+    legenda curta. Sem imagem, sem fingir peça pronta visual."""
+    nome = {"rabisco": "Rabisco (@vicmartellacci), poesia visual no papel",
+            "viviomed": "VivioMed (@vivio.med), material científico com número, fonte e ressalva",
+            "webdiet": "WebDiet"}.get(marca, marca)
+    try:
+        _atualizar_criacao(marca, cid, {"etapa": "IA local ligando o modelo neste Mac"})
+        info = garantir_splash_pronto()
+        if not info.get("ok"):
+            raise RuntimeError(str(info.get("erro") or "modelo local não ligou"))
+        _atualizar_criacao(marca, cid, {"etapa": "IA local escrevendo a proposta em texto"})
+        mensagens = [
+            {"role": "system", "content":
+             "Você propõe posts em português para " + nome + ". Responda só JSON válido, "
+             "sem markdown, com as chaves titulo, proposta, frases (lista de 3) e legenda. "
+             "Três frases diferentes entre si. Legenda curta, só fecha o sentimento, "
+             "sem repetir a frase. Varie de verdade em relação ao histórico citado."},
+            {"role": "user", "content": pedido}]
+        dados, frases, legenda = {}, [], ""
+        # "low" já corta o raciocínio longo do modelo; se a resposta vier
+        # quebrada, uma segunda tentativa com o esforço padrão evita
+        # perder o pedido (só paga esse custo no caminho de erro).
+        for esforco, limite in ((SPLASH_ESFORCO_TEXTO, 3072), (None, 4096)):
+            texto = chamar_modelo(mensagens, timeout=300, reasoning=esforco,
+                                  max_tokens=limite)
+            dados = _extrair_json(texto) or {}
+            frases = [str(f).strip()[:200] for f in (dados.get("frases") or [])
+                      if str(f).strip()]
+            legenda = str(dados.get("legenda") or "").strip()[:2200]
+            if len(frases) == 3 and legenda:
+                break
+        if len(frases) != 3 or not legenda:
+            raise RuntimeError("a proposta voltou sem 3 frases ou sem legenda")
+        titulo = str(dados.get("titulo") or "Proposta em texto")[:160]
+        if instagram_intel is not None:
+            # A proposta local também passa pela mesma porta: não entra em
+            # "prontas" se repetir legenda/título de algo já publicado.
+            try:
+                _ig_garantir_recente(marca, idade=IG_FEED_TTL, timeout=6)
+            except Exception:
+                pass
+            pubs = _ig_marca_publicados(marca)
+            achado = instagram_intel.procurar_repetida(
+                {"titulo": titulo, "legenda": legenda, "frases": frases}, pubs)
+            if achado:
+                pub = achado.get("publicacao") or {}
+                raise RuntimeError(
+                    "a proposta repetiu uma publicação do Instagram ("
+                    + achado.get("motivo", "") + ": "
+                    + str(pub.get("titulo") or pub.get("primeira") or "")[:110]
+                    + "). Peça outro tema.")
+        _atualizar_criacao(marca, cid, {
+            "estado": "pronta", "etapa": "",
+            "titulo": titulo,
+            "detalhe": str(dados.get("proposta") or "")[:2000],
+            "frases": frases, "legenda": legenda, "formato": "Texto",
+            "origem": "IA local leve (só texto)",
+            "gates": {"clareza": False, "pele_natural": False,
+                      "brasil": False, "sentimento": True,
+                      "anatomia": False}})
+    except Exception as e:
+        _atualizar_criacao(marca, cid, {
+            "etapa": "IA local não conseguiu: " + str(e)[:160]
+                     + ". Escolha outra IA pra este pedido."})
+
+def sugerir_texto(payload):
+    """Sugestão de frase/legenda com o modelo local, só sob demanda.
+    Regras locais conferem primeiro no painel; aqui só gera texto novo."""
+    marca = str(payload.get("marca") or "").lower()
+    if marca not in ("rabisco", "viviomed"):
+        raise ValueError("Marca desconhecida.")
+    tipo = str(payload.get("tipo") or "").lower()
+    if tipo not in ("frases", "legenda", "tema"):
+        raise ValueError("Sugestão desconhecida.")
+    contexto = str(payload.get("contexto") or "")[:3000]
+    nome = ("Rabisco (@vicmartellacci), poesia visual: frase curta, concreta, "
+            "sem aforismo montado" if marca == "rabisco" else
+            "VivioMed (@vivio.med), material científico: número, fonte e "
+            "ressalva quando couber, sem promessa maior que o estudo")
+    info = garantir_splash_pronto()
+    if not info.get("ok"):
+        raise RuntimeError(str(info.get("erro") or "modelo local não ligou"))
+    publicados = _ig_texto_publicados(marca, limite=25)
+    if tipo == "tema":
+        pedido = ("Proponha 3 temas ou ângulos editoriais específicos e inéditos para a marca. "
+                  "Não repita nem reformule nenhum dos publicados abaixo; pense em "
+                  "assuntos que ainda não existem no perfil. Proponha só o assunto/pergunta, "
+                  "sem citar estudo, número, data, revista, universidade ou link: a fonte "
+                  "será procurada depois por quem pegar o pedido.")
+        sistema = ("Você propõe temas em português para " + nome + ". Responda só JSON válido, "
+                   "sem markdown: {\"sugestoes\":[\"...\",\"...\",\"...\"]}. "
+                   "Cada sugestão é uma pauta específica (assunto + ângulo), não uma "
+                   "categoria genérica; até 140 caracteres, sem rótulos e sem numeração. "
+                   "Não cite artigo, journal, universidade, ano, porcentagem, DOI ou link. "
+                   "Não afirme que um estudo existe; a pauta é só o assunto/pergunta. "
+                   "A lista de publicados é um limite rígido do que não pode voltar.")
+        extra = ("\n\nJá publicados no Instagram (não repetir): " + publicados) if publicados else ""
+        try:
+            melhores = _ig_melhores_texto(marca, 3)
+        except Exception:
+            melhores = []
+        if melhores:
+            extra += ("\n\nAssuntos com melhor alcance recentes (inspiração, não copiar): "
+                      + " | ".join((x.get("primeira") or "")[:110] for x in melhores))
+        conteudo = pedido + extra
+        limite = 160
+    else:
+        pedido = ("Proponha 3 frases curtas e diferentes que conversam com a imagem e os textos abaixo."
+                  if tipo == "frases" else
+                  "Proponha 3 legendas curtas que só fecham o sentimento, sem repetir a frase.")
+        sistema = ("Você escreve em português para " + nome + ". Responda só JSON válido, "
+                   "sem markdown: {\"sugestoes\":[\"...\",\"...\",\"...\"]}. "
+                   "Cada sugestão é curta e autônoma: frases com até 110 caracteres, "
+                   "legendas com até 220; sem fonte, DOI, parênteses ou explicação, "
+                   "sem rótulos como '1)' e sem repetir a frase. "
+                   "Humanizer: ponto direto, sem contraste encenado, sem frase de efeito "
+                   "fechando, sem tríade forçada, sem inflar relevância. "
+                   "Nunca reescreva uma frase do Victor citada no contexto.")
+        conteudo = pedido + "\n\nContexto da peça:\n" + contexto
+        if tipo == "legenda" and publicados:
+            conteudo += "\n\nLegendas já publicadas no Instagram (não repetir): " + publicados
+        limite = 120 if tipo == "frases" else 240
+    mensagens = [{"role": "system", "content": sistema},
+                 {"role": "user", "content": conteudo}]
+
+    def extrai(txt):
+        dados = _extrair_json(txt) or {}
+        return [str(x).strip()[:limite] for x in (dados.get("sugestoes") or [])
+                if str(x).strip() and len(str(x).strip()) <= limite]
+
+    # Frase/legenda curta não precisa de raciocínio longo: "none" responde
+    # em ~0,5 s em vez de 2–4 s. Se o JSON vier torto, tenta "low".
+    texto = chamar_modelo(mensagens, timeout=300,
+                          reasoning=SPLASH_ESFORCO_SUGESTAO, max_tokens=512)
+    sugestoes = extrai(texto)
+    if (tipo == "tema" and len(sugestoes) < 3) or not sugestoes:
+        texto = chamar_modelo(mensagens, timeout=300,
+                              reasoning=SPLASH_ESFORCO_TEXTO, max_tokens=768)
+        sugestoes = extrai(texto)
+    if len(sugestoes) < 1:
+        raise RuntimeError("o modelo local não devolveu sugestão")
+    if tipo == "tema" and instagram_intel is not None:
+        # O modelo pode desobedecer a lista: a última peneira também tira
+        # tema igual ao título de algo que já está publicado.
+        pubs = _ig_marca_publicados(marca)
+        sugestoes = [s for s in sugestoes
+                     if not instagram_intel.procurar_repetida({"titulo": s}, pubs)]
+        if not sugestoes:
+            raise RuntimeError("o modelo local só devolveu tema já publicado.")
+    return {"sugestoes": sugestoes[:3]}
+
+
+def novo_pedido(payload):
+    """Início da jornada: Victor escolhe a IA e o pedido dispara pra ela."""
+    marca = str(payload.get("marca") or "").lower()
+    if marca not in _PREFIXO_MARCA:
+        raise ValueError("Marca desconhecida: use rabisco ou viviomed.")
+    ia = str(payload.get("ia") or "muse").lower()
+    if ia not in IAS_PAINEL:
+        raise ValueError("IA desconhecida.")
+    tema = str(payload.get("tema") or "").strip()[:600]
+    tipo = str(payload.get("tipo") or "Post").strip()[:40]
+    estilo = str(payload.get("estilo") or "").strip()[:80]
+    assinatura = str(payload.get("assinatura") or "").strip()[:80]
+    modelo = str(payload.get("modelo_post") or "").strip()[:80]
+    handle = {"rabisco": "@vicmartellacci", "viviomed": "@vivio.med",
+              "webdiet": "@webdiet.com.br"}[marca]
+    # Garante que o pedido nasça sabendo o que já está no Instagram (e, de
+    # quebra, tira da fila uma pronta que foi publicada por fora).
+    _ig_garantir_recente(marca, idade=IG_FEED_TTL, timeout=6)
+    with _CRIACOES_LOCK:
+        dados = _ler_criacoes()
+        variacao = _texto_variacao(marca, dados)
+        pedido = ("Nova criação do " + marca + " (" + handle + "), tipo " + tipo + ". "
+                  + ("Tema: " + tema + ". " if tema else
+                     "Tema livre dentro da marca, curioso e forte. ")
+                  + (("Estilo: " + estilo + ". ") if estilo else "")
+                  + (("Modelo de post: " + modelo + ". ") if modelo else "")
+                  + (("Assinatura: " + assinatura + ". ") if assinatura else "")
+                  + variacao
+                  + " Legenda sempre presente, curta, só fechando o sentimento, "
+                    "sem repetir a frase nem explicar demais. Propor 3 frases que "
+                    "conversam com a imagem pra ele escolher uma; frase que não "
+                    "conversa com a foto reprova a peça. Gates de imagem e "
+                    "identidade da marca valem como sempre. Nenhum texto sobrepõe outro texto, selo, assinatura ou contador: conferir as caixas e ajustar respiro ou tamanho antes de gravar. Anatomia conferida quadro a quadro em vídeo e foto a foto: mãos e dedos naturais, dedo deformado, fundido ou a mais reprova a peça antes de ficar pronta. Ao fechar, registrar "
+                    "a peça pronta no acompanhador, na jornada do " + marca
+                    + ", com legenda, 3 frases, formato e combo visual.")
+        agora = datetime.now().isoformat(timespec="seconds")
+        criacao = {
+            "id": marca + "-pedido-" + datetime.now().strftime("%Y%m%d%H%M%S") + "-" + uuid.uuid4().hex[:4],
+            "marca": marca, "estado": "produzindo",
+            "titulo": "Novo " + tipo.lower() + " · " + IAS_PAINEL[ia]["nome"],
+            "etapa": _etapa_da_ia(ia), "detalhe": pedido,
+            "origem": "pedido do Victor no painel", "formato": tipo,
+            "legenda": "", "frases": [], "arquivos": [], "link": "",
+            "gates": {"clareza": False, "pele_natural": False,
+                      "brasil": False, "sentimento": False,
+                      "anatomia": False},
+            "ia": ia, "dono": IAS_PAINEL[ia]["nome"],
+            "onde": IAS_PAINEL[ia]["onde"], "disparado_em": agora,
+            "etapa_em": agora, "pedido_tipo": "nova",
+            "estilo": estilo, "assinatura": assinatura, "tema": tema,
+            "modelo_post": modelo, "variacao": variacao, "em": agora,
+        }
+        dados[marca].insert(0, criacao)
+        dados[marca] = dados[marca][:40]
+        _gravar_criacoes(dados)
+    if ia == "local":
+        threading.Thread(target=_produzir_texto_local,
+                         args=(marca, criacao["id"], pedido), daemon=True).start()
+    return criacao
+
+
+def registrar_criacao(payload):
+    marca = str(payload.get("marca") or "").lower()
+    if marca not in _PREFIXO_MARCA:
+        raise ValueError("Marca desconhecida: use rabisco ou viviomed.")
+    estado = str(payload.get("estado") or "pronta").lower()
+    if estado not in _ESTADOS_CRIACAO:
+        raise ValueError("Estado desconhecido: produzindo, pronta ou publicada.")
+    if estado == "pronta" and not str(payload.get("legenda") or "").strip():
+        raise ValueError("Criação pronta sempre vem com legenda: "
+                         "registre a legenda ou deixe em produzindo.")
+    frases = [str(f).strip()[:200] for f in (payload.get("frases") or []) if str(f).strip()]
+    if estado == "pronta" and len(frases) != 3:
+        raise ValueError("Peça pronta chega com 3 opções de frase que conversam "
+                         "com a imagem, pra ele escolher uma. Frase que não "
+                         "conversa com a foto reprova a peça.")
+    arquivos = []
+    for a in (payload.get("arquivos") or [])[:10]:
+        nome = str(a or "").strip().rsplit("/", 1)[-1]
+        if re.match(r"^[A-Za-z0-9._-]+$", nome):
+            arquivos.append({"nome": nome, "url": "/midia/" + nome,
+                             "video": nome.lower().endswith(".mp4")})
+    # O registro é a porta de entrada das IAs fortes (Muse, Claude, Grok,
+    # Manus). Antes de aceitar uma peça nova, olha o feed atual e o histórico
+    # já publicado da marca: peça repetida não entra na fila.
+    if estado != "descartada":
+        _ig_garantir_recente(marca, idade=IG_FEED_TTL, timeout=6)
+    with _CRIACOES_LOCK:
+        dados = _ler_criacoes()
+        cid = str(payload.get("id") or "").strip() or (
+            marca + "-" + datetime.now().strftime("%Y%m%d%H%M%S"))
+        criacao = {
+            "id": cid, "marca": marca, "estado": estado,
+            "titulo": str(payload.get("titulo") or "Criação sem título")[:160],
+            "etapa": str(payload.get("etapa") or "")[:200],
+            "detalhe": str(payload.get("detalhe") or "")[:500],
+            "origem": str(payload.get("origem") or "")[:60],
+            "formato": str(payload.get("formato") or "")[:40],
+            "legenda": str(payload.get("legenda") or "")[:2200],
+            "frases": frases,
+            "arquivos": arquivos,
+            "link": str(payload.get("link") or "")[:300],
+            # gates de imagem registrados por quem produziu (spec curta):
+            # clareza 2s, pele natural, Brasil, sentimento da marca,
+            # anatomia: mãos e dedos quadro a quadro, deformado reprova
+            "gates": {g: bool((payload.get("gates") or {}).get(g))
+                      for g in ("clareza", "pele_natural", "brasil", "sentimento",
+                            "anatomia")},
+            "ia": str(payload.get("ia") or "")[:20],
+            "dono": str(payload.get("dono") or payload.get("origem") or "")[:60],
+            "onde": str(payload.get("onde") or "")[:120],
+            "combo": str(payload.get("combo") or "")[:200],
+            "estilo": str(payload.get("estilo") or "")[:80],
+            "assinatura": str(payload.get("assinatura") or "")[:80],
+            "modelo_post": str(payload.get("modelo_post") or "")[:80],
+            "tema": str(payload.get("tema") or "")[:600],
+            "design": _design_limpo(payload.get("design")),
+            "telas": _telas_limpas(payload.get("telas")),
+            "pedido_tipo": str(payload.get("pedido_tipo") or "")[:30],
+            "disparado_em": str(payload.get("disparado_em") or "")[:30],
+            "etapa_em": datetime.now().isoformat(timespec="seconds"),
+            "em": datetime.now().isoformat(timespec="seconds"),
+        }
+        if (estado == "pronta"
+                or (estado == "produzindo" and str(criacao.get("legenda") or "").strip())) \
+                and instagram_intel is not None:
+            pubs = _ig_marca_publicados(marca, criacoes=dados.get(marca, []))
+            achado = instagram_intel.procurar_repetida(criacao, pubs)
+            if achado:
+                pub = achado.get("publicacao") or {}
+                quando = instagram_intel.data_curta(pub.get("quando"))
+                titulo_pub = (pub.get("titulo") or pub.get("primeira") or "")[:140]
+                link = pub.get("link") or ""
+                raise CriacaoRepetida(
+                    "Peça repetida: " + achado["motivo"] + " no Instagram"
+                    + ((" em " + quando) if quando else "")
+                    + ((" — \"" + titulo_pub + "\"") if titulo_pub else "")
+                    + ((" (" + link + ")") if link else "")
+                    + ". Escolha outro assunto ou ângulo que ainda não foi "
+                      "divulgado e registre de novo.", pub, achado.get("motivo") or "")
+        lista = [c for c in dados[marca] if c.get("id") != cid]
+        lista.insert(0, criacao)
+        dados[marca] = lista[:40]
+        _gravar_criacoes(dados)
+    return criacao
+
+
+_DESIGN_CAMPOS = ("layout", "posicao", "tamanho", "destaque", "assinatura")
+
+def _design_limpo(design):
+    if not isinstance(design, dict):
+        return {}
+    return {k: str(design.get(k) or "")[:40] for k in _DESIGN_CAMPOS
+            if str(design.get(k) or "").strip()}
+
+def _num(valor, minimo, maximo, padrao):
+    try:
+        return max(minimo, min(maximo, int(float(valor))))
+    except (TypeError, ValueError):
+        return padrao
+
+def _telas_limpas(telas):
+    """Editor completo (Victor, 15/12): cada tela guarda os textos e o
+    enquadramento que aparecem nela, pra ele editar tudo no app."""
+    out = []
+    for t in (telas or [])[:10]:
+        if not isinstance(t, dict):
+            continue
+        foto = str(t.get("foto") or "").strip().rsplit("/", 1)[-1]
+        if not re.match(r"^[A-Za-z0-9._-]+$", foto):
+            foto = ""
+        out.append({
+            "chamada": str(t.get("chamada") or "")[:300],
+            "selo": str(t.get("selo") or "")[:80],
+            "titulo": str(t.get("titulo") or "")[:300],
+            "apoio": str(t.get("apoio") or "")[:600],
+            "numero": str(t.get("numero") or "")[:60],
+            "ressalva": str(t.get("ressalva") or "")[:400],
+            "foto": foto, "sem_foto": bool(t.get("sem_foto")),
+            "altura": _num(t.get("altura"), 25, 85, 42),
+            "respiro": _num(t.get("respiro"), 4, 14, 8),
+            "zoom": _num(t.get("zoom"), 100, 200, 100),
+            "foco_x": _num(t.get("foco_x"), 0, 100, 50),
+            "foco_y": _num(t.get("foco_y"), 0, 100, 50),
+            "layout": t.get("layout") if t.get("layout") in (
+                "capa-tipografico", "faixa-solida", "dashboard", "tipografico",
+                "papel-traco", "macro-papel", "respiro", "texto-traco") else "",
+            "tamanho": t.get("tamanho") if t.get("tamanho") in ("P", "M", "G") else "M",
+            "posicao": t.get("posicao") if t.get("posicao") in ("topo", "centro", "base") else "base",
+        })
+    return out
+
+def aplicar_editor(payload):
+    """Edição completa resolvida no app, sem produção: as telas
+    renderizadas no painel (texto, altura, foto entre arquivos
+    existentes, capa) entram como arquivos da peça, originais
+    guardados pra voltar. Foto nova gerada pede produção, não aqui."""
+    import base64
+    marca = str(payload.get("marca") or "").lower()
+    cid = str(payload.get("id") or "").strip()
+    if marca not in _PREFIXO_MARCA or not cid:
+        raise ValueError("Faltou a marca ou a criação.")
+    imagens = payload.get("imagens_base64") or []
+    if not isinstance(imagens, list) or not 1 <= len(imagens) <= 10:
+        raise ValueError("O editor precisa de 1 a 10 telas renderizadas.")
+    telas = _telas_limpas(payload.get("telas"))
+    if len(telas) != len(imagens):
+        raise ValueError("Telas e imagens do editor não batem.")
+    SAIDAS_PAINEL.mkdir(parents=True, exist_ok=True)
+    novos = []
+    for i, bruto in enumerate(imagens, 1):
+        bruto = str(bruto or "")
+        if not bruto or len(bruto) > 3_500_000:
+            raise ValueError("Imagem do editor vazia ou grande demais.")
+        try:
+            dados_img = base64.b64decode(bruto, validate=True)
+        except Exception:
+            raise ValueError("Imagem do editor inválida.")
+        if dados_img[:3] == b"\xff\xd8\xff":
+            ext = ".jpg"
+        elif dados_img[:8] == b"\x89PNG\r\n\x1a\n":
+            ext = ".png"
+        else:
+            raise ValueError("Imagem do editor precisa ser JPEG ou PNG.")
+        nome = ("editor-" + marca + "-" + datetime.now().strftime("%Y%m%d%H%M%S")
+                + "-" + uuid.uuid4().hex[:4] + "-" + str(i) + ext)
+        (SAIDAS_PAINEL / nome).write_bytes(dados_img)
+        novos.append({"nome": nome, "url": "/midia/" + nome, "video": False})
+    with _CRIACOES_LOCK:
+        dados = _ler_criacoes()
+        alvo = next((c for c in dados[marca] if c.get("id") == cid), None)
+        if alvo is None:
+            raise ValueError("Essa criação não está na jornada desta marca.")
+        if alvo.get("arquivos") and not alvo.get("arquivos_originais"):
+            alvo["arquivos_originais"] = list(alvo["arquivos"])
+            alvo["telas_originais"] = list(alvo.get("telas") or [])
+        alvo["arquivos"] = novos
+        alvo["telas"] = telas
+        if isinstance(payload.get("design"), dict):
+            alvo["design"] = _design_limpo(payload.get("design"))
+        if str(payload.get("titulo") or "").strip():
+            alvo["titulo"] = str(payload["titulo"]).strip()[:160]
+        if payload.get("legenda") is not None:
+            alvo["legenda"] = str(payload["legenda"])[:2200]
+        frases = [str(f).strip()[:200] for f in (payload.get("frases") or [])
+                  if str(f).strip()]
+        if len(frases) == 3:
+            alvo["frases"] = frases
+            if alvo.get("frase") not in frases:
+                alvo["frase"] = frases[0]
+        alvo["decisao_em"] = datetime.now().isoformat(timespec="seconds")
+        _gravar_criacoes(dados)
+    return alvo
+
+def aplicar_design(payload):
+    """Design de apresentação resolvido no app, sem produção: a capa
+    renderizada no painel entra como arquivo da peça, original guardado
+    pra voltar. Só dentro da marca da peça."""
+    import base64
+    marca = str(payload.get("marca") or "").lower()
+    cid = str(payload.get("id") or "").strip()
+    if marca not in _PREFIXO_MARCA or not cid:
+        raise ValueError("Faltou a marca ou a criação.")
+    bruto = str(payload.get("imagem_base64") or "")
+    if not bruto or len(bruto) > 3_500_000:
+        raise ValueError("Imagem do design vazia ou grande demais.")
+    try:
+        dados_img = base64.b64decode(bruto, validate=True)
+    except Exception:
+        raise ValueError("Imagem do design inválida.")
+    if dados_img[:3] == b"\xff\xd8\xff":
+        ext = ".jpg"
+    elif dados_img[:8] == b"\x89PNG\r\n\x1a\n":
+        ext = ".png"
+    else:
+        raise ValueError("Imagem do design precisa ser JPEG ou PNG.")
+    nome = ("design-" + marca + "-" + datetime.now().strftime("%Y%m%d%H%M%S")
+            + "-" + uuid.uuid4().hex[:4] + ext)
+    SAIDAS_PAINEL.mkdir(parents=True, exist_ok=True)
+    (SAIDAS_PAINEL / nome).write_bytes(dados_img)
+    with _CRIACOES_LOCK:
+        dados = _ler_criacoes()
+        alvo = next((c for c in dados[marca] if c.get("id") == cid), None)
+        if alvo is None:
+            raise ValueError("Essa criação não está na jornada desta marca.")
+        arquivos = list(alvo.get("arquivos") or [])
+        if arquivos and not alvo.get("arquivo_original"):
+            alvo["arquivo_original"] = arquivos[0]
+        novo = {"nome": nome, "url": "/midia/" + nome, "video": False}
+        alvo["arquivos"] = [novo] + arquivos[1:]
+        alvo["design"] = _design_limpo(payload.get("design"))
+        layout = alvo["design"].get("layout") or ""
+        if layout:
+            combo = str(alvo.get("combo") or "")
+            alvo["combo"] = (combo + " · design " + layout).strip(" ·")[:200]
+        alvo["decisao_em"] = datetime.now().isoformat(timespec="seconds")
+        _gravar_criacoes(dados)
+    return alvo
+
+def decisao_criacao(payload):
+    """Decisão do Victor sobre uma criação, só dentro da marca dela."""
+    marca = str(payload.get("marca") or "").lower()
+    cid = str(payload.get("id") or "").strip()
+    if marca not in _PREFIXO_MARCA or not cid:
+        raise ValueError("Faltou a marca ou a criação.")
+    with _CRIACOES_LOCK:
+        dados = _ler_criacoes()
+        alvo = next((c for c in dados[marca] if c.get("id") == cid), None)
+        if alvo is None:
+            raise ValueError("Essa criação não está na jornada desta marca.")
+        acao = str(payload.get("acao") or "guardar").lower()
+        if acao == "produzir":
+            # Não gostei (entrevista guiada) ou troca de formato: registra
+            # produção pedida na jornada da marca, peça atual intacta.
+            tipo = str(payload.get("tipo") or "refacao").lower()
+            pedido = str(payload.get("pedido") or "").strip()[:2000]
+            if not pedido:
+                raise ValueError("Produção pedida precisa do pedido montado.")
+            ia = str(payload.get("ia") or "muse").lower()
+            if ia not in IAS_PAINEL:
+                raise ValueError("IA desconhecida.")
+            variacao = _texto_variacao(marca, dados)
+            if "Variação obrigatória" not in pedido:
+                pedido = pedido + " " + variacao
+            agora = datetime.now().isoformat(timespec="seconds")
+            nova = dict(alvo)
+            nova.update({
+                "id": cid + "-" + tipo + "-" + datetime.now().strftime("%Y%m%d%H%M%S"),
+                "estado": "produzindo",
+                "titulo": ("Refazer: " if tipo == "refacao" else "Novo formato: ")
+                          + str(alvo.get("titulo") or ""),
+                "etapa": _etapa_da_ia(ia),
+                "ia": ia, "dono": IAS_PAINEL[ia]["nome"],
+                "onde": IAS_PAINEL[ia]["onde"],
+                "disparado_em": agora, "etapa_em": agora,
+                "detalhe": pedido, "variacao": variacao,
+                "origem": "pedido do Victor no painel",
+                "formato": str(payload.get("formato") or alvo.get("formato") or "")[:40],
+                "estilo": str(payload.get("estilo") or alvo.get("estilo") or "")[:80],
+                "assinatura": str(payload.get("assinatura") or alvo.get("assinatura") or "")[:80],
+                "modelo_post": str(payload.get("modelo_post") or alvo.get("modelo_post") or "")[:80],
+                "legenda": str(payload.get("legenda") or alvo.get("legenda") or "")[:2200],
+                "arquivos": [], "link": "",
+                "respostas": payload.get("respostas") or {},
+                "pedido_tipo": tipo, "pedido_de": cid,
+                "em": agora,
+            })
+            dados[marca].insert(0, nova)
+            dados[marca] = dados[marca][:40]
+            _gravar_criacoes(dados)
+            if ia == "local":
+                threading.Thread(target=_produzir_texto_local,
+                                 args=(marca, nova["id"], pedido), daemon=True).start()
+            return nova
+        if acao == "design_original":
+            if alvo.get("arquivos_originais"):
+                alvo["arquivos"] = list(alvo.pop("arquivos_originais"))
+                alvo["telas"] = list(alvo.pop("telas_originais", []) or [])
+                alvo.pop("design", None)
+            original = alvo.get("arquivo_original")
+            if original:
+                arquivos = list(alvo.get("arquivos") or [])
+                alvo["arquivos"] = [original] + arquivos[1:]
+                alvo.pop("arquivo_original", None)
+                alvo.pop("design", None)
+            alvo["decisao_em"] = datetime.now().isoformat(timespec="seconds")
+            _gravar_criacoes(dados)
+            return alvo
+        if acao == "remover":
+            dados[marca] = [c for c in dados[marca] if c.get("id") != cid]
+            _gravar_criacoes(dados)
+            return {"removida": cid, "marca": marca}
+        if isinstance(payload.get("design"), dict):
+            alvo["design"] = _design_limpo(payload.get("design"))
+        if isinstance(payload.get("telas"), list):
+            alvo["telas"] = _telas_limpas(payload.get("telas"))
+        if str(payload.get("titulo") or "").strip():
+            alvo["titulo"] = str(payload["titulo"]).strip()[:160]
+        frases = [str(f).strip()[:200] for f in (payload.get("frases") or [])
+                  if str(f).strip()]
+        if len(frases) == 3:
+            alvo["frases"] = frases
+        for campo in ("legenda", "formato", "destino", "quando", "link", "frase",
+                      "estilo", "assinatura", "modelo_post", "ia"):
+            if payload.get(campo) is not None:
+                alvo[campo] = str(payload.get(campo))[:2200]
+        if acao == "agendar":
+            # Agendar é escolha separada e explícita, com data e hora dele.
+            bruto = str(payload.get("agendado_para") or "").strip()
+            try:
+                quando = datetime.fromisoformat(bruto.replace("Z", "+00:00"))
+            except ValueError:
+                raise ValueError("Escolha a data e a hora do agendamento.")
+            if quando.tzinfo is not None:
+                quando = quando.astimezone().replace(tzinfo=None)
+            if quando <= datetime.now():
+                raise ValueError("A data do agendamento precisa ser no futuro.")
+            if alvo.get("estado") != "pronta":
+                raise ValueError("Só peça pronta agenda.")
+            if any(a.get("video") for a in (alvo.get("arquivos") or [])):
+                raise ValueError("Vídeo sai pelo Instagram, pra pôr a música antes.")
+            alvo["agendado_para"] = quando.isoformat(timespec="seconds")
+            alvo["quando"] = "Agendar"
+        elif acao == "cancelar_agendamento":
+            alvo.pop("agendado_para", None)
+            alvo["quando"] = ""
+        elif acao == "publicada":
+            alvo["estado"] = "publicada"
+            alvo.pop("agendado_para", None)
+        elif acao == "descartar":
+            if alvo.get("estado") != "descartada":
+                alvo["estado_anterior"] = alvo.get("estado") or "pronta"
+            alvo["estado"] = "descartada"
+        elif acao == "restaurar":
+            # Material de produção cancelado volta para a fila de onde saiu;
+            # peça pronta/descartada à mão volta para "pronta".
+            anterior = alvo.pop("estado_anterior", None)
+            alvo["estado"] = anterior if anterior in ("produzindo", "pronta", "publicada") else "pronta"
+        alvo["decisao_em"] = datetime.now().isoformat(timespec="seconds")
+        _gravar_criacoes(dados)
+    return alvo
+
+def _publicar_agendado(marca, criacao):
+    """Publica uma peça agendada pelo caminho do proxy, conta da marca."""
+    conta = {"viviomed": "viviomed", "rabisco": "vicmartellacci"}.get(marca)
+    arquivos = [a for a in (criacao.get("arquivos") or []) if not a.get("video")]
+    videos = [a for a in (criacao.get("arquivos") or []) if a.get("video")]
+    if not conta or (not arquivos and not videos):
+        raise RuntimeError("peça agendada sem imagem nem vídeo pra publicar")
+    limite = "----acompanhador" + uuid.uuid4().hex
+    corpo = b""
+    if videos:
+        nome = str(videos[0].get("nome") or "").rsplit("/", 1)[-1]
+        if not re.match(r"^[A-Za-z0-9._-]+$", nome):
+            raise RuntimeError("arquivo da peça agendada inválido")
+        corpo += ("--" + limite + "\r\nContent-Disposition: form-data; "
+                  'name="video"; filename="' + nome + '"\r\n'
+                  "Content-Type: video/mp4\r\n\r\n").encode() + (SAIDAS_PAINEL / nome).read_bytes() + b"\r\n"
+        if arquivos:
+            nome_capa = str(arquivos[0].get("nome") or "").rsplit("/", 1)[-1]
+            if re.match(r"^[A-Za-z0-9._-]+$", nome_capa):
+                corpo += ("--" + limite + "\r\nContent-Disposition: form-data; "
+                          'name="cover"; filename="' + nome_capa + '"\r\n'
+                          "Content-Type: image/png\r\n\r\n").encode() + (SAIDAS_PAINEL / nome_capa).read_bytes() + b"\r\n"
+        arquivos = []
+    for i, a in enumerate(arquivos, 1):
+        nome = str(a.get("nome") or "").rsplit("/", 1)[-1]
+        if not re.match(r"^[A-Za-z0-9._-]+$", nome):
+            raise RuntimeError("arquivo da peça agendada inválido")
+        dados = (SAIDAS_PAINEL / nome).read_bytes()
+        corpo += ("--" + limite + "\r\nContent-Disposition: form-data; "
+                  'name="images"; filename="tela-' + str(i) + '.jpg"\r\n'
+                  "Content-Type: image/jpeg\r\n\r\n").encode() + dados + b"\r\n"
+    corpo += ("--" + limite + "\r\nContent-Disposition: form-data; "
+              'name="caption"\r\n\r\n').encode()
+    corpo += str(criacao.get("legenda") or "").encode("utf-8")
+    corpo += ("\r\n--" + limite + "--\r\n").encode()
+    status, _tipo, bruto = proxy_instagram(
+        "POST", "/api/instagram/publish",
+        {"X-TNT-Conta": conta,
+         "Content-Type": "multipart/form-data; boundary=" + limite}, corpo)
+    try:
+        resposta = json.loads(bruto.decode("utf-8"))
+    except Exception:
+        resposta = {}
+    if status >= 300 or not resposta.get("post_url"):
+        raise RuntimeError(str(resposta.get("error") or resposta.get("erro")
+                               or "o Instagram não confirmou a publicação")[:200])
+    return resposta["post_url"]
+
+def _vigia_agendados():
+    """Agendamento explícito do Victor: na hora marcada, publica e marca.
+    Falha não retenta sozinha, pra não duplicar; o motivo fica na peça."""
+    while True:
+        time.sleep(30)
+        try:
+            devidas = []
+            with _CRIACOES_LOCK:
+                dados = _ler_criacoes()
+                mudou = False
+                for marca, lista in dados.items():
+                    for c in lista:
+                        bruto = str(c.get("agendado_para") or "")
+                        if c.get("estado") != "pronta" or not bruto:
+                            continue
+                        try:
+                            quando = datetime.fromisoformat(bruto)
+                        except ValueError:
+                            continue
+                        if quando <= datetime.now():
+                            # reserva antes de publicar: restart no meio
+                            # não publica de novo
+                            c.pop("agendado_para", None)
+                            c["etapa"] = "Publicando o agendamento…"
+                            devidas.append((marca, dict(c)))
+                            mudou = True
+                if mudou:
+                    _gravar_criacoes(dados)
+            for marca, criacao in devidas:
+                try:
+                    link = _publicar_agendado(marca, criacao)
+                    _atualizar_criacao(marca, criacao["id"], {
+                        "estado": "publicada", "link": link, "etapa": "",
+                        "quando": ""})
+                except Exception as e:
+                    _atualizar_criacao(marca, criacao["id"], {
+                        "etapa": "Agendamento não saiu: " + str(e)[:180]
+                                 + " Confira o feed antes de publicar de novo."})
+        except Exception:
+            pass
+
 def _exigir_midia():
     if midia is None:
         raise RuntimeError("Mídia indisponível: midia_local.py não está ao lado do agente-local.py.")
@@ -2441,8 +3753,7 @@ def _exigir_midia():
 # pergunta a versão em /api/versao e recarrega sozinha quando ociosa, e o
 # helper se reinicia sozinho quando o código muda no disco — sem launchctl
 # manual a cada correção, sem derrubar job em andamento e sem loop.
-ARQUIVOS_APP = ["index.html", "chat-local.html", "chat-local.js",
-                "gerador.js", "gerador-ui.js", "spec.js", "manifest.json",
+ARQUIVOS_APP = ["index.html", "painel.html", "manifest.json",
                 "midia_local.py", "agente-local.py", "poesia_papel.py"]
 ARQUIVOS_CODIGO = ["agente-local.py", "midia_local.py", "conhecimento.py",
                    "poesia_papel.py", "workflows_marcas.py"]
@@ -2523,6 +3834,9 @@ def _decidir_restart(inicial, atual, *, agora, estavel_desde, jobs_rodando=0,
         return "nada", "código novo quebrado já rejeitado; espero outra mudança"
     if agora - estavel_desde < RESTART_ESTAVEL_S:
         return "esperar", "arquivo ainda mudando"
+    # Produção local pode levar muitos minutos (vídeo, carrossel). Trocar o
+    # processo no meio perde o job inteiro; o código novo entra assim que a
+    # fila terminar, sem prazo que force um restart destrutivo.
     if jobs_rodando or agente_rodando:
         return "esperar", "job em andamento"
     if ultimo_job_ts and agora - ultimo_job_ts < RESTART_COLETA_S:
@@ -2592,7 +3906,15 @@ def _vigia_codigo(base, servidor=None, intervalo=2.0, exec_fn=None,
 
 
 # ---------------------------------------------------------------- proxy Instagram
-def proxy_instagram(method, path, headers, body, opener=None):
+def _chave_salva():
+    try:
+        k = (Path.home() / ".config" / "paineis-ig" / "mcp.key").read_text(
+            encoding="utf-8").strip()
+    except OSError:
+        return ""
+    return k if re.match(r"^[A-Za-z0-9_-]{16,128}$", k) else ""
+
+def proxy_instagram(method, path, headers, body, opener=None, timeout=None):
     """Repassa uma rota fixa do Instagram pro Worker e devolve
     (status, content_type, corpo). Corpo vai byte a byte (publish é
     multipart), cabeçalho da chave e content-type intactos. Erro do
@@ -2610,16 +3932,23 @@ def proxy_instagram(method, path, headers, body, opener=None):
     if conta in ("viviomed", "vicmartellacci"):
         destino += "?conta=" + conta
     cab = {"User-Agent": UA, "Accept": "application/json"}
+    # Chave já salva no Mac (painéis/OpenBot): as duas contas conectam
+    # sozinhas, sem o Victor colar nada em navegador nenhum. A chave nunca
+    # sai daqui senão pro Worker, que é o destino dela.
+    salva = _chave_salva()
+    if salva:
+        cab["Authorization"] = "Bearer " + salva
     for nome in ("Authorization", "Content-Type"):
         valor = (headers or {}).get(nome)
-        if valor:
+        if valor and nome not in cab:
             cab[nome] = valor
     req = urllib.request.Request(
         INSTAGRAM_WORKER_ORIGIN + destino,
         data=body if method == "POST" else None,
         headers=cab, method=method)
     abrir = opener or urllib.request.urlopen
-    timeout = PROXY_TIMEOUTS.get(destino, PROXY_TIMEOUT)
+    if timeout is None:
+        timeout = PROXY_TIMEOUTS.get(destino.split("?")[0], PROXY_TIMEOUT)
     try:
         with abrir(req, timeout=timeout) as resp:
             return (resp.status,
@@ -2704,7 +4033,19 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(404, {"ok": False, "erro": "Arquivo de mídia não encontrado."})
         tipos = {".mp4": "video/mp4", ".png": "image/png", ".jpg": "image/jpeg",
                  ".jpeg": "image/jpeg", ".webp": "image/webp"}
-        tamanho = arquivo.stat().st_size
+        st = arquivo.stat()
+        tamanho = st.st_size
+        etag = f'"{st.st_mtime_ns:x}-{st.st_size:x}"'
+        # Revalidação barata para o painel (a mesma peça é aberta no card e
+        # de novo na mesa de aprovação). O arquivo só muda quando outro
+        # nome é gerado, então o ETag/mtime é seguro.
+        if (not self.headers.get("Range")
+                and self.headers.get("If-None-Match") == etag):
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", "private, max-age=300")
+            self.end_headers()
+            return
         inicio, fim, codigo = 0, tamanho - 1, 200
         faixa = self.headers.get("Range") or ""
         m = re.match(r"bytes=(\d*)-(\d*)$", faixa)
@@ -2713,15 +4054,24 @@ class Handler(SimpleHTTPRequestHandler):
             fim = int(m.group(2)) if m.group(2) else tamanho - 1
             fim = min(fim, tamanho - 1)
             codigo = 206
-        dados = arquivo.read_bytes()[inicio:fim + 1]
+        with arquivo.open("rb") as f:
+            f.seek(inicio)
+            dados = f.read(fim - inicio + 1)
         self.send_response(codigo)
         self.send_header("Content-Type", tipos.get(arquivo.suffix.lower(), "application/octet-stream"))
         self.send_header("Content-Length", str(len(dados)))
         self.send_header("Accept-Ranges", "bytes")
+        self.send_header("ETag", etag)
+        self.send_header("Cache-Control", "private, max-age=300")
         if codigo == 206:
             self.send_header("Content-Range", f"bytes {inicio}-{fim}/{tamanho}")
         self.end_headers()
-        self.wfile.write(dados)
+        try:
+            self.wfile.write(dados)
+        except (BrokenPipeError, ConnectionResetError):
+            # O WKWebView cancela range requests de vídeo o tempo todo; isso
+            # é navegação normal, não erro do servidor. Sem traceback no log.
+            pass
 
     def _proxy_instagram(self, method, path):
         body = b""
@@ -2744,6 +4094,9 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Content-Length", str(len(dados)))
         self.end_headers()
         self.wfile.write(dados)
+        # A leitura que o painel acabou de fazer também atualiza a memória
+        # do servidor; uma publicação feita por fora dispara nova leitura.
+        _ig_absorver_resposta(method, path, headers.get("X-TNT-Conta"), status, dados)
 
     def _proxy_ollama(self):
         """Chat do Ême: o helper repassa só esta rota fixa pro Ollama
@@ -3054,11 +4407,23 @@ class Handler(SimpleHTTPRequestHandler):
             if not job:
                 return self._json(404, {"ok": False, "erro": "Esse trabalho de mídia não existe mais."})
             return self._json(200, {"ok": True, **job})
+        if path == "/api/painel/estado":
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            return self._json(200, painel_estado((q.get("marca") or ["rabisco"])[0]))
+        if path == "/api/painel/publicadas":
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            try:
+                return self._json(200, painel_publicadas((q.get("marca") or ["rabisco"])[0]))
+            except ValueError as e:
+                return self._json(400, {"ok": False, "erro": str(e)})
         if path.startswith("/midia/"):
             return self._servir_midia(path[len("/midia/"):])
         if path == "/api/status":
             return self._json(200, {"ok": True, "agente": "vivio-med-local",
                                     "versao": VERSAO_AJUDANTE, "endpoints": ENDPOINTS,
+                                    "chave_instagram": bool(_chave_salva()),
+                                    "iniciado_em": datetime.fromtimestamp(INICIADO_EM).isoformat(timespec="seconds"),
+                                    "uptime_s": int(time.time() - INICIADO_EM),
                                     "ferramentas": ["buscar_web", "abrir_pagina", "buscar_fotos", "gerar_imagem_local", "gerar_reels"]})
         return super().do_GET()
 
@@ -3083,6 +4448,9 @@ class Handler(SimpleHTTPRequestHandler):
                         "/api/midia/video/instalar-modelo", "/api/agente/rodar", "/api/agente/memoria", "/api/agente/config",
                         "/api/splash/start", "/api/splash/stop", "/api/motores/liberar-texto",
                         "/api/motores/ciclo-teste",
+                        "/api/painel/escolha", "/api/painel/estado", "/api/painel/criacao", "/api/painel/pedido",
+             "/api/painel/criacao/decisao", "/api/painel/design", "/api/painel/editor",
+                        "/api/painel/sugerir",
                         "/api/workflow/rabisco", "/api/workflow/rabisco-reels",
                         "/api/workflow/rabisco/aprovar", "/api/workflow/viviomed",
                         "/api/conversa", "/api/conversa/limpar", "/api/conhecimento/registrar",
@@ -3224,6 +4592,23 @@ class Handler(SimpleHTTPRequestHandler):
                     poesia_papel.aprender_estilo(r["aprovada"]["estilo"], **ajuste)
                     r["receita"] = poesia_papel.estilo_efetivo(r["aprovada"]["estilo"])
                 return self._json(200, r)
+            elif path == "/api/painel/criacao":
+                return self._json(200, {"ok": True, "criacao": registrar_criacao(payload)})
+            elif path == "/api/painel/pedido":
+                return self._json(200, {"ok": True, "criacao": novo_pedido(payload)})
+            elif path == "/api/painel/criacao/decisao":
+                return self._json(200, {"ok": True, "criacao": decisao_criacao(payload)})
+            elif path == "/api/painel/design":
+                return self._json(200, {"ok": True, "criacao": aplicar_design(payload)})
+            elif path == "/api/painel/editor":
+                return self._json(200, {"ok": True, "criacao": aplicar_editor(payload)})
+            elif path == "/api/painel/sugerir":
+                return self._json(200, {"ok": True, **sugerir_texto(payload)})
+            elif path == "/api/painel/escolha":
+                return self._json(200, {"ok": True, **salvar_escolha(
+                    payload.get("marca"), payload.get("formato"), payload.get("destino"),
+                    payload.get("quando"), payload.get("peca"),
+                    payload.get("estilo"), payload.get("legenda"), payload.get("aprovado"))})
             elif path == "/api/workflow/rabisco-reels":
                 _exigir_midia()
                 if not str(payload.get("frase") or payload.get("text") or "").strip():
@@ -3246,9 +4631,9 @@ class Handler(SimpleHTTPRequestHandler):
                     cena = str(payload.get("cena") or "").strip() or None
                     seed = payload.get("seed")
                     return self._json(200, _novo_job(
-                        lambda progresso=None: workflows.produzir_rabisco(
-                            frase, conceito, progresso=progresso,
-                            estilo=estilo, cena=cena, seed=seed),
+                        lambda progresso=None: _job_workflow_rabisco(
+                            frase, conceito, estilo=estilo, cena=cena,
+                            seed=seed, progresso=progresso),
                         tipo="workflow-rabisco"))
                 cena = str(payload.get("cena") or "").strip()
                 manchete = str(payload.get("manchete") or "").strip()
@@ -3256,7 +4641,7 @@ class Handler(SimpleHTTPRequestHandler):
                     raise ValueError("Faltou cena ou manchete do cartão.")
                 apoio = str(payload.get("apoio") or "")
                 return self._json(200, _novo_job(
-                    lambda progresso=None: workflows.produzir_editorial(
+                    lambda progresso=None: _job_workflow_editorial(
                         marca, cena, manchete, apoio, progresso=progresso),
                     tipo="workflow-" + marca))
             elif path == "/api/agente/rodar":
@@ -3293,6 +4678,12 @@ class Handler(SimpleHTTPRequestHandler):
                     salvar_memoria(mem)
                 return self._json(200, status_agente())
             return self._json(200, {"ok": True, **result})
+        except CriacaoRepetida as e:
+            return self._json(409, {
+                "ok": False, "duplicada": True, "erro": str(e),
+                "motivo": getattr(e, "motivo", "") or "",
+                "ja_publicado": getattr(e, "publicacao", {}) or {},
+            })
         except ValueError as e:
             return self._json(400, {"ok": False, "erro": str(e)})
         except Exception as e:
@@ -3316,6 +4707,40 @@ def _vigia_jobs_rabisco():
         time.sleep(15)
 
 
+# --- rotação do log: o launchd mantém ~/IA-Local/logs/eme-local.log aberto em
+# O_APPEND, então renomear não adianta (o processo continuaria escrevendo no
+# inode velho). Girar é copiar para .1 e zerar o original: as próximas linhas
+# voltam a escrever do começo, sem buraco no arquivo.
+LOG_ARQ = Path.home() / "IA-Local" / "logs" / "eme-local.log"
+LOG_GIRO_BYTES = 8 * 1024 * 1024
+
+def _girar_log(caminho=None, limite=None):
+    """Copia o log para <nome>.1 e o zera quando passa do limite. Puro o
+    suficiente para testar: caminho e limite são injetáveis."""
+    caminho = Path(caminho or LOG_ARQ)
+    limite = int(limite or LOG_GIRO_BYTES)
+    try:
+        if not caminho.is_file() or caminho.stat().st_size < limite:
+            return False
+        backup = caminho.with_name(caminho.name + ".1")
+        tmp = str(backup) + ".tmp"
+        with open(caminho, "rb") as fonte, open(tmp, "wb") as destino:
+            shutil.copyfileobj(fonte, destino, 256 * 1024)
+        os.replace(tmp, str(backup))
+        with open(caminho, "r+b") as f:
+            f.truncate(0)
+        return True
+    except OSError:
+        return False
+
+def _vigia_log():
+    while True:
+        time.sleep(300)
+        if _girar_log():
+            print("[agente-local] log girado: eme-local.log.1 guarda a geração anterior",
+                  flush=True)
+
+
 def main():
     ap = argparse.ArgumentParser(description="Ajudante local do chat VivioMed")
     ap.add_argument("--port", type=int, default=8765)
@@ -3336,9 +4761,12 @@ def main():
     threading.Thread(target=_vigia_codigo, args=(codigo_base, server),
                      daemon=True).start()
     threading.Thread(target=_agendador, daemon=True).start()
+    threading.Thread(target=_vigia_agendados, daemon=True).start()
     threading.Thread(target=_vigia_jobs_rabisco, daemon=True).start()  # montagem/arte Rabisco local
     threading.Thread(target=_vigia_ociosidade_splash, daemon=True).start()
     threading.Thread(target=_vigia_comando_motores, daemon=True).start()
+    threading.Thread(target=_ig_vigia, daemon=True).start()
+    threading.Thread(target=_vigia_log, daemon=True).start()
     threading.Thread(target=_foto_consumo_inicial, daemon=True).start()
     print(f"Ême (VivioMed local) em http://127.0.0.1:{args.port}/ (app + ferramentas de busca)", flush=True)
     try:

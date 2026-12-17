@@ -1,0 +1,2326 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" id="temaCor" content="#121418">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/fontes.css">
+<title>Texto no traço · acompanhador</title>
+<style>
+:root{--bg:#121418;--surface:#1b1e24;--ink:#f4f3ef;--muted:#9399a4;--acc:#c6f432;--onacc:#121418;--line:#2e323a;--card:#1b1e24}
+body.rabisco{--bg:#f4f1ea;--surface:#fbf9f4;--ink:#1c1a17;--muted:#7a7264;--acc:#1c1a17;--onacc:#f4f1ea;--line:#ddd5c6;--card:#fbf9f4}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,system-ui,"Segoe UI",sans-serif;padding:26px 20px 80px}
+main{max-width:1080px;margin:0 auto}
+h1{font-family:Georgia,"Times New Roman",serif;font-size:30px;margin:0;font-weight:700}
+.sub{color:var(--muted);font-size:15px;margin:6px 0 0;line-height:1.5;max-width:640px}
+.topo{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.selo{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:6px 12px;white-space:nowrap}
+.selo b{color:var(--acc)} body.rabisco .selo b{color:#b03a2e}
+.marcas{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:26px}
+@media(max-width:760px){.marcas{grid-template-columns:1fr}}
+.marca{border:1px solid var(--line);border-radius:22px;padding:24px;background:var(--card)}
+.marca.viviomed{background:#121418;color:#f4f3ef;border-color:#2e323a}
+.marca.rabisco{background:#fbf9f4;color:#1c1a17;border-color:#ddd5c6}
+.marca h2{font-family:Georgia,serif;font-size:26px;margin:0}
+.marca .handle{opacity:.6;font-size:14px;margin:2px 0 18px}
+.kpis{display:flex;gap:26px;flex-wrap:wrap}
+.kpi b{font-size:30px;display:block;line-height:1}
+.marca.viviomed .kpi b{color:#c6f432}
+.kpi span{font-size:12px;opacity:.6}
+.barra{height:8px;border-radius:99px;background:rgba(128,128,128,.25);margin:16px 0 6px;overflow:hidden}
+.barra i{display:block;height:100%;background:#c6f432;border-radius:99px}
+.meta{font-size:13px;opacity:.7}
+.ultimos{margin-top:16px}
+.post{display:flex;gap:12px;align-items:center;padding:9px 0;border-top:1px solid rgba(128,128,128,.25);text-decoration:none;color:inherit}
+.post img{width:44px;height:56px;object-fit:cover;border-radius:8px;flex:none;background:#8883}
+.post small{opacity:.6}
+.abrir{margin-top:20px;width:100%;border:0;border-radius:999px;padding:15px;font-size:16px;font-weight:800;cursor:pointer}
+.marca.viviomed .abrir{background:#c6f432;color:#121418}
+.marca.rabisco .abrir{background:#1c1a17;color:#f4f1ea}
+.voltar{background:none;border:1px solid var(--line);color:var(--ink);border-radius:999px;padding:9px 18px;font-size:14px;font-weight:700;cursor:pointer;margin-bottom:18px}
+.card{border:1px solid var(--line);border-radius:20px;padding:22px;background:var(--card);margin-top:18px}
+.card>h2{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:0 0 14px}
+.etapa{font-size:24px;font-weight:800;line-height:1.3}
+.detalhe{color:var(--muted);margin-top:6px;line-height:1.5}
+.pulso{display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--acc);margin-right:10px;animation:p 1.1s infinite alternate}
+body.rabisco .pulso{background:#b03a2e}
+@keyframes p{from{opacity:.2}to{opacity:1}}
+.vazio{color:var(--muted);font-size:15px;line-height:1.55}
+.criacoes{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:16px}
+.criacao{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--surface);cursor:pointer;text-align:left;color:var(--ink);padding:0;font:inherit}
+.criacao.sel{outline:2px solid var(--acc)}
+.criacao .midia{aspect-ratio:4/5;background:#8882;display:flex;align-items:center;justify-content:center}
+.criacao img,.criacao video{width:100%;height:100%;object-fit:cover;display:block}
+.criacao .info{padding:12px 14px}
+.criacao b{font-size:15px;line-height:1.35;display:block}
+.criacao small{color:var(--muted)}
+.estado{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--acc)}
+body.rabisco .estado{color:#b03a2e}
+.fecho{display:grid;grid-template-columns:300px 1fr;gap:24px}
+@media(max-width:760px){.fecho{grid-template-columns:1fr}}
+.fecho .previa img,.fecho .previa video{width:100%;border-radius:16px;display:block;background:#8882}
+.rot{font-size:13px;font-weight:800;color:var(--muted);margin:18px 0 8px;text-transform:uppercase;letter-spacing:.08em}
+.rot:first-child{margin-top:0}
+textarea{width:100%;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:14px;font:inherit;font-size:15px;line-height:1.55;resize:vertical}
+.opt{display:flex;gap:8px;flex-wrap:wrap}
+.opt button{border:1.5px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:10px 18px;font-size:15px;font-weight:700;cursor:pointer}
+.opt button.on{border-color:var(--acc);background:var(--acc);color:var(--onacc)}
+.go{background:var(--acc);color:var(--onacc);border:0;border-radius:999px;padding:16px 30px;font-weight:800;font-size:17px;cursor:pointer;margin-top:22px}
+.go:disabled{opacity:.45;cursor:wait}
+.secundario{background:none;border:1.5px solid var(--line);color:var(--ink);border-radius:999px;padding:14px 24px;font-weight:700;font-size:15px;cursor:pointer;margin:22px 0 0 10px}
+.aviso{margin-top:14px;font-size:15px;line-height:1.55}
+.aviso a{color:var(--acc);font-weight:700}
+.analise{display:flex;gap:30px;flex-wrap:wrap}
+.dias{display:flex;gap:6px;align-items:flex-end;height:90px;margin-top:18px}
+.dias i{flex:1;background:var(--acc);border-radius:6px 6px 0 0;min-height:4px;opacity:.85}
+body.rabisco .dias i{background:#1c1a17}
+.convite{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.convite input{flex:1;min-width:240px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:13px 20px;font:inherit}
+.tabela{width:100%;border-collapse:collapse;font-size:14px;margin-top:14px}
+.tabela th,.tabela td{padding:9px 8px;border-top:1px solid var(--line);text-align:right;white-space:nowrap}
+.tabela th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.06em;cursor:pointer}
+.tabela td:first-child,.tabela th:first-child{text-align:left;white-space:normal;min-width:180px}
+.tabela tr.melhor td{background:rgba(198,242,50,.12)}
+body.rabisco .tabela tr.melhor td{background:rgba(176,58,46,.08)}
+.selo-pago{font-size:11px;font-weight:800;border-radius:999px;padding:3px 9px;background:#f5b301;color:#121418}
+.selo-org{font-size:11px;font-weight:800;border-radius:999px;padding:3px 9px;border:1px solid var(--line);color:var(--muted)}
+.gasto{width:92px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:6px 8px;font:inherit;font-size:13px;text-align:right}
+.legenda-graf{display:flex;gap:18px;font-size:13px;color:var(--muted);margin:14px 0 4px}
+.legenda-graf i{display:inline-block;width:14px;height:14px;border-radius:4px;margin-right:6px;vertical-align:-2px}
+.barras-post{margin-top:8px}
+.barras-post .linha{display:grid;grid-template-columns:170px 1fr 74px;gap:10px;align-items:center;padding:4px 0;font-size:13px}
+.barras-post .trilho{height:16px;background:rgba(128,128,128,.18);border-radius:6px;overflow:hidden}
+.barras-post .trilho i{display:block;height:100%;border-radius:6px}
+.naogostei{margin:0 14px 14px;border:1.5px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:9px 16px;font-weight:700;font-size:14px;cursor:pointer}
+.leg-card{display:block;margin-top:8px;font-size:13px;color:var(--muted);line-height:1.45}
+.sem-leg{color:#f5b301;font-weight:800}
+.entrevista{border:1.5px dashed var(--line);border-radius:16px;padding:18px;margin-top:18px}
+.entrevista h3{margin:0 0 4px;font-size:19px}
+.passo{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.1em;font-weight:800}
+.resumo{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;line-height:1.6;font-size:15px;white-space:pre-wrap}
+.rodape{margin-top:34px;color:var(--muted);font-size:13px;line-height:1.6}
+.modal-fundo{position:fixed;inset:0;background:rgba(10,10,12,.55);display:none;align-items:center;justify-content:center;z-index:50;padding:20px}
+.modal-fundo.aberto{display:flex}
+.modal{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:22px;padding:28px;max-width:440px;width:100%;box-shadow:0 24px 60px rgba(0,0,0,.35)}
+.modal p{font-size:18px;line-height:1.5;margin:0 0 22px;font-weight:650}
+.modal .acoes{display:flex;gap:10px;flex-wrap:wrap}
+.modal .acoes .go{margin:0}
+.modal .acoes .secundario{margin:0}
+
+/* passe de design QA 15/12: todo botão responde, grade alinhada, animação curta */
+*{-webkit-tap-highlight-color:transparent}
+button{font:inherit;cursor:pointer;transition:transform .16s ease,background .16s ease,border-color .16s ease,box-shadow .16s ease,opacity .16s ease}
+button:hover{transform:translateY(-1px)}
+button:active{transform:translateY(0) scale(.98)}
+button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+body.rabisco button:focus-visible,body.rabisco a:focus-visible,body.rabisco [tabindex]:focus-visible{outline-color:#b03a2e}
+.go{min-height:54px;padding:15px 28px}
+.go:hover{box-shadow:0 10px 24px rgba(0,0,0,.22)}
+.secundario{min-height:52px;padding:13px 22px;margin:0}
+.secundario:hover{border-color:var(--acc)}
+body.rabisco .secundario:hover{border-color:#b03a2e}
+.opt button{min-height:44px}
+.opt button:hover{border-color:var(--acc)}
+body.rabisco .opt button:hover{border-color:#b03a2e}
+.opt button.on{box-shadow:0 6px 16px rgba(0,0,0,.16)}
+.abrir{min-height:54px}
+.abrir:hover{box-shadow:0 12px 26px rgba(0,0,0,.25)}
+.voltar{min-height:44px}
+.voltar:hover{border-color:var(--acc)}
+body.rabisco .voltar:hover{border-color:#b03a2e}
+.naogostei{min-height:44px;padding:10px 18px}
+.naogostei:hover{border-color:var(--acc)}
+body.rabisco .naogostei:hover{border-color:#b03a2e}
+.acoes-fecho{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:22px}
+.acoes-fecho .go{margin:0}
+.criacao{transition:transform .18s ease,box-shadow .18s ease,outline-color .18s ease}
+.criacao:hover{transform:translateY(-2px);box-shadow:0 14px 30px rgba(0,0,0,.16)}
+.criacao.sel{box-shadow:0 14px 30px rgba(0,0,0,.18)}
+.marca{transition:transform .18s ease,box-shadow .18s ease}
+.marca:hover{box-shadow:0 16px 36px rgba(0,0,0,.18)}
+.post{border-radius:12px;padding-left:8px;padding-right:8px;margin:0 -8px;transition:background .16s ease}
+.post:hover{background:rgba(128,128,128,.12)}
+.barra i{transition:width .6s ease}
+.dias i{transition:height .45s ease}
+.barras-post .trilho i{transition:width .5s ease}
+.tabela th{transition:color .16s ease}
+.tabela th:hover{color:var(--ink)}
+.tabela tbody tr{transition:background .16s ease}
+.selo-pago,.selo-org{min-height:30px;padding:6px 11px}
+.gasto{min-height:38px}
+textarea,input{transition:border-color .16s ease,box-shadow .16s ease}
+textarea:focus,input:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px rgba(198,242,50,.25)}
+body.rabisco textarea:focus,body.rabisco input:focus{border-color:#b03a2e;box-shadow:0 0 0 3px rgba(176,58,46,.18)}
+.modal{animation:modalEntra .2s ease}
+@keyframes modalEntra{from{transform:translateY(10px) scale(.98)}to{transform:none}}
+@media(max-width:760px){
+ body{padding:18px 14px 64px}
+ h1{font-size:26px}
+ .card{padding:18px}
+ .marca{padding:20px}
+ .kpis{gap:18px}
+ .kpi b{font-size:26px}
+ .fecho{gap:16px}
+ .barras-post .linha{grid-template-columns:104px 1fr 56px;font-size:12px;gap:8px}
+ .modal{padding:22px}
+ .modal .acoes button{flex:1}
+ .acoes-fecho .go{flex:1 1 100%}
+ .acoes-fecho .secundario{flex:1}
+}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{transition:none!important;animation:none!important}
+}
+
+.ias{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.ia{border:1.5px solid var(--line);background:transparent;color:var(--ink);border-radius:16px;padding:14px;text-align:left}
+.ia b{font-size:17px;display:block}
+.ia small{color:var(--muted);line-height:1.45;display:block;margin-top:4px}
+.ia.on{border-color:var(--acc);box-shadow:0 8px 20px rgba(0,0,0,.14)}
+body.rabisco .ia.on{border-color:#b03a2e}
+.tema{width:100%;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:13px 16px;font:inherit;font-size:15px;margin-top:12px}
+.copiar{border:1.5px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:7px 14px;font-weight:700;font-size:13px;min-height:38px}
+.hist{font-size:13px;color:var(--muted);line-height:1.7}
+.agora-linha{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;padding:6px 0;font-size:17px}
+.agora-linha .pulso{flex:none;align-self:center}
+.agora-etapa{color:var(--muted);font-size:14px}
+.agora-detalhe{margin:2px 0 10px 21px;color:var(--muted);font-size:14px;line-height:1.55}
+.agora-detalhe summary{cursor:pointer;font-weight:700}
+.agora-detalhe p{margin:8px 0 0}
+.temas{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.temas button{border:1.5px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:10px 16px;font-size:14px;font-weight:700;min-height:44px}
+.temas button.on{border-color:var(--acc);background:var(--acc);color:var(--onacc)}
+body.rabisco .temas button.on{border-color:#1c1a17}
+.design-previa{position:relative;aspect-ratio:4/5;border-radius:16px;overflow:hidden;background:#121418;transition:all .25s ease}
+.design-previa img.foto{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:all .25s ease}
+.design-previa .faixa{position:absolute;left:0;right:0;padding:7% 8%;transition:all .25s ease}
+.design-previa .titulo-design{font-family:Georgia,"Times New Roman",serif;font-weight:700;line-height:1.18;transition:font-size .2s ease}
+.design-previa .regua{width:54px;height:6px;border-radius:99px;margin-bottom:12px;transition:background .2s ease}
+.design-previa .assina,.editor-previa .assina{position:absolute;bottom:4%;right:7%;z-index:3;font-weight:800;font-size:14px;transition:opacity .2s ease}
+.design-previa .assina img,.editor-previa .assina img{width:54px;display:block}
+body.rabisco .design-previa .faixa{padding-left:13%;padding-right:13%}
+body.rabisco .design-previa{background:#f4f1ea}
+body.rabisco .design-previa .titulo-design{font-style:italic;font-weight:600;color:#1c1a17;text-align:center}
+.design-nota{font-size:13px;color:var(--muted);line-height:1.55;margin-top:10px}
+.editor-previa{position:relative;aspect-ratio:4/5;border-radius:16px;overflow:hidden;background:#121418;transition:all .25s ease}
+body.rabisco .editor-previa{background:#f4f1ea}
+.editor-previa .foto-ed{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:all .25s ease}
+.editor-previa .card-ed{position:absolute;left:0;right:0;overflow:hidden;transition:all .25s ease}
+.editor-previa .num-ed{font-family:Georgia,serif;font-weight:700;line-height:1.05}
+.editor-previa .tit-ed{font-family:Georgia,"Times New Roman",serif;font-weight:700;line-height:1.18}
+body.rabisco .editor-previa .tit-ed{font-style:italic;font-weight:600;text-align:center}
+.editor-previa .apoio-ed{line-height:1.45;margin-top:8px}
+body.rabisco .editor-previa .apoio-ed{text-align:center}
+.editor-previa .ress-ed{font-size:11px;opacity:.65;margin-top:10px;line-height:1.4}
+.editor-previa .pag-ed{position:absolute;top:3%;right:5%;font-size:12px;font-weight:800;opacity:.85}
+.editor-previa .selo-ed{display:inline-block;max-width:calc(100% - 76px);margin-bottom:14px;font-size:10px;font-weight:900;letter-spacing:.08em;text-transform:uppercase;color:#121418;border-radius:999px;padding:5px 10px;line-height:1.35}
+body.rabisco .editor-previa .selo-ed{display:block;width:fit-content;margin-left:auto;margin-right:auto}
+.editor-previa .regua{width:54px;height:6px;border-radius:99px;margin-bottom:12px}
+.campo{width:100%;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:11px 14px;font:inherit;font-size:15px;margin-top:6px}
+textarea.campo{resize:vertical;line-height:1.5}
+.desliza{display:grid;grid-template-columns:1fr auto;gap:6px 12px;align-items:center;margin-top:10px;font-size:14px}
+.desliza input{grid-column:1/-1;width:100%;accent-color:var(--acc);min-height:36px;cursor:pointer}
+body.rabisco .desliza input{accent-color:#b03a2e}
+.desliza b{font-variant-numeric:tabular-nums}
+.fotos-ed{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.fotos-ed button{width:58px;height:72px;border-radius:10px;overflow:hidden;border:2.5px solid var(--line);padding:0;background:var(--surface)}
+.fotos-ed button.on{border-color:var(--acc);box-shadow:0 6px 16px rgba(0,0,0,.18)}
+body.rabisco .fotos-ed button.on{border-color:#b03a2e}
+.fotos-ed img{width:100%;height:100%;object-fit:cover;display:block}
+.fotos-ed .semfoto{width:auto;height:44px;padding:0 16px;font-weight:700;color:var(--ink)}
+/* Edits: palco escuro, peça grande no centro, tira de telas e ferramentas embaixo */
+.edits{background:#0e0f12;border-radius:22px;padding:20px 14px 14px;color:#f4f3ef}
+.edits-palco{max-width:500px;margin:0 auto}
+.edits-palco .editor-previa{border-radius:14px;box-shadow:0 22px 50px rgba(0,0,0,.5)}
+.edits [contenteditable]{outline:none;border-radius:6px;cursor:text;min-height:1em;padding:1px 3px;margin:-1px -3px}
+.edits [contenteditable]:hover{box-shadow:0 0 0 1.5px rgba(255,255,255,.45)}
+.edits [contenteditable]:focus{box-shadow:0 0 0 2px var(--acc)}
+.edits .ghost{opacity:.5;font-style:italic}
+.tira{display:flex;gap:8px;overflow-x:auto;padding:16px 2px 6px;justify-content:flex-start;scrollbar-width:thin}
+.tira button.mini{flex:none;width:56px;height:70px;border-radius:10px;border:2.5px solid rgba(255,255,255,.25);background:#1b1e24;color:#fff;position:relative;overflow:hidden;padding:0;cursor:grab;transition:transform .18s ease,border-color .18s ease}
+.tira button.mini.on{border-color:var(--acc);transform:translateY(-4px)}
+.tira .mini img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.9}
+.tira .mini span{position:absolute;left:0;right:0;bottom:0;font-size:10px;font-weight:800;background:rgba(0,0,0,.6);padding:3px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tira .mini small{position:absolute;top:3px;left:6px;font-weight:900;font-size:12px;text-shadow:0 1px 4px rgba(0,0,0,.8);z-index:1}
+.tira .mais{flex:none;width:56px;height:70px;border-radius:10px;border:2px dashed rgba(255,255,255,.35);background:none;color:#cfd3da;font-size:24px;cursor:pointer}
+.ferramentas{display:flex;justify-content:space-around;gap:2px;border-top:1px solid rgba(255,255,255,.14);padding-top:10px;margin-top:8px;flex-wrap:wrap}
+.ferramentas button{background:none;border:0;color:#cfd3da;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;font-weight:700;padding:8px 10px;border-radius:12px;min-width:62px;cursor:pointer;transition:all .18s ease}
+.ferramentas button svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ferramentas button:active{transform:scale(.94)}
+.ferramentas button.on{color:var(--acc);background:rgba(255,255,255,.09)}
+body.rabisco .ferramentas button.on{color:#ffb3a7}
+.painel-ferr{max-width:580px;margin:14px auto 0;background:var(--card);color:var(--ink);border-radius:16px;padding:14px 16px 16px}
+.painel-ferr .rot:first-child{margin-top:0}
+.edits-acoes{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:16px}
+.edits-dica{text-align:center;color:#9aa0ab;font-size:13px;margin:0 0 14px}
+@media(max-width:760px){.edits{padding:14px 8px 10px}.ferramentas button{min-width:52px;padding:8px 4px}}
+.fecho.com-mock{grid-template-columns:1fr;margin-right:0}
+.fecho.sem-mock{grid-template-columns:1fr;margin-right:0}
+.fecho .previa{position:fixed;top:14px;right:max(14px,calc((100vw - 1080px)/2));width:304px;z-index:40;max-height:calc(100vh - 28px);overflow-y:auto;border-radius:20px;scrollbar-width:thin}
+.mock-toggle{position:fixed;top:14px;right:max(14px,calc((100vw - 1080px)/2));z-index:41;border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:10px 18px;font-weight:800;font-size:14px;min-height:44px;box-shadow:0 10px 26px rgba(0,0,0,.22)}
+.fecho.com-mock .previa{top:66px;max-height:calc(100vh - 80px)}
+body.mock-on main{padding-right:330px;transition:padding .25s ease}
+main{transition:padding .25s ease}
+.mock{background:#fff;color:#111;border:1px solid var(--line);border-radius:20px;overflow:hidden;box-shadow:0 18px 40px rgba(0,0,0,.22)}
+.mock summary{cursor:pointer;font-weight:800;font-size:13px;padding:10px 14px;list-style:none}
+.mock summary::-webkit-details-marker{display:none}
+.mock-topo{display:flex;align-items:center;gap:10px;padding:10px 14px}
+.mock-avatar{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;flex:none;background:#121418;color:#c6f432}
+body.rabisco .mock-avatar{background:#f4f1ea;color:#1c1a17;border:1.5px solid #1c1a17}
+.mock-topo b{font-size:14px;display:block;line-height:1.2}
+.mock-topo small{color:#666;font-size:12px}
+.mock .editor-previa{border-radius:0}
+.mock-midia{aspect-ratio:4/5;overflow:hidden;background:#000}
+.mock-midia img,.mock-midia video{width:100%;height:100%;object-fit:cover;display:block}
+.mock-nota{padding:0 14px 12px;font-size:12px;color:#666;line-height:1.45}
+.mock-nav{display:flex;align-items:center;justify-content:space-between;padding:8px 12px 2px}
+.mock-nav button{border:0;background:none;font-size:20px;line-height:1;padding:6px 10px;color:#111}
+.mock-dots{display:flex;gap:5px;justify-content:center;flex:1}
+.mock-dots button{width:7px;height:7px;border-radius:50%;background:#c9c9c9;padding:0}
+.mock-dots button.on{background:#0095f6}
+.mock-acoes{display:flex;gap:16px;align-items:center;padding:6px 14px 2px;color:#111}
+.mock-acoes svg{width:24px;height:24px;fill:none;stroke:#111;stroke-width:1.8}
+.mock-acoes .salvar{margin-left:auto}
+.mock-legenda{padding:6px 14px 16px;font-size:14px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.mock-legenda b{margin-right:6px}
+.mock-frase{font-family:Georgia,serif;font-style:italic;padding:2px 14px 0;font-size:15px}
+@media(max-width:1100px){
+ body.mock-on main{padding-right:286px}
+ .fecho.com-mock{margin-right:0}
+ .fecho .previa{width:262px}
+}
+.inteligencia{border:1.5px solid var(--acc);border-radius:16px;padding:14px 16px;margin:0 0 16px;background:var(--surface)}
+body.rabisco .inteligencia{border-color:#b03a2e}
+.inteligencia h3{margin:0 0 8px;font-size:15px}
+.inteligencia .ok{color:var(--muted);font-size:14px;margin:0}
+.achado{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:7px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.45}
+.achado:first-of-type{border-top:0}
+.achado button{flex:none;border:1.5px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:8px 14px;font-weight:800;min-height:40px}
+.sugestoes{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.sugestoes button{border:1.5px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:9px 14px;font-weight:700;min-height:42px;text-align:left}
+.render-exato{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.editor-overlay{position:absolute;left:0;right:0;z-index:4;display:flex;flex-direction:column;gap:4px;padding:7% 8% 64px}
+.editor-overlay [contenteditable]{color:transparent;caret-color:var(--acc);min-height:28px;border-radius:8px;padding:4px 6px;outline:none}
+.editor-overlay [contenteditable]:hover{box-shadow:0 0 0 1.5px rgba(255,255,255,.55)}
+.editor-overlay [contenteditable]:focus{color:var(--ink);background:var(--card);box-shadow:0 0 0 2px var(--acc)}
+.tira .mini img.render-mini{opacity:1}
+@media(max-width:760px){
+ .fecho.com-mock{margin-right:0}
+ .fecho .previa{top:auto;bottom:10px;right:10px;width:212px;max-height:54vh;z-index:40}
+ .mock-toggle{top:auto;bottom:10px;right:10px}
+ .fecho.com-mock .previa{top:auto;bottom:64px;max-height:54vh}
+ body.mock-on main{padding-bottom:58vh;padding-right:0}
+ .mock-legenda{max-height:90px;overflow-y:auto}
+}
+
+/* v2.1 · jornada de execução, shell local e tipografia do app */
+:root{
+  --font-display:"Fraunces",Georgia,"Times New Roman",serif;
+  --font-ui:"DM Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --ok:#8bd66d;--warn:#f5b301;--danger:#ff806d;--radius:22px;
+  --shadow:0 22px 60px rgba(0,0,0,.28);
+}
+body{
+  font-family:var(--font-ui);letter-spacing:-.004em;-webkit-font-smoothing:antialiased;
+  background-image:
+    radial-gradient(780px 420px at 82% -8%,rgba(198,242,50,.07),transparent 65%),
+    radial-gradient(680px 380px at 0% 0%,rgba(244,243,239,.035),transparent 62%);
+  background-repeat:no-repeat;
+}
+body.rabisco{
+  background-image:
+    radial-gradient(780px 420px at 82% -8%,rgba(176,58,46,.06),transparent 65%),
+    radial-gradient(680px 380px at 0% 0%,rgba(255,255,255,.6),transparent 62%);
+}
+h1,.marca h2,.etapa,.modal p,.hoje h2,.fecho-cabecalho h2,.sec-cab h2{font-family:var(--font-display);font-weight:600}
+h1{font-size:38px;letter-spacing:-.025em;line-height:1.04}
+.sub{font-size:15.5px;line-height:1.55;max-width:680px}
+.eyebrow{display:block;font-size:11px;font-weight:800;letter-spacing:.15em;text-transform:uppercase;color:var(--muted)}
+
+/* cabeçalho persistente e discreto */
+.barra-app{display:flex;align-items:center;justify-content:space-between;gap:16px;max-width:1080px;margin:0 auto 30px;padding-bottom:15px;border-bottom:1px solid var(--line)}
+.marca-app{display:inline-flex;align-items:center;gap:11px;background:none;border:0;padding:0;color:var(--ink);text-align:left}
+.marca-app:hover{transform:none}
+.marca-simbolo{width:37px;height:37px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--line);background:var(--surface);color:var(--acc);flex:none}
+.marca-simbolo svg{width:24px;height:24px;display:block}
+.marca-nome{display:flex;flex-direction:column;font-family:var(--font-display);font-size:18px;font-weight:600;line-height:1.08;letter-spacing:-.015em}
+.marca-nome small{font-family:var(--font-ui);font-size:10px;font-weight:800;letter-spacing:.15em;text-transform:uppercase;color:var(--muted);margin-top:4px}
+.barra-info{display:flex;align-items:center;justify-content:flex-end;gap:9px;flex-wrap:wrap}
+.sistema{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:6px 11px;white-space:nowrap}
+.sistema i{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px rgba(139,214,109,.14);flex:none}
+.sistema.off i{background:var(--danger);box-shadow:0 0 0 3px rgba(255,128,109,.14)}
+.barra-info .selo{padding:6px 11px}
+
+/* panorama do topo do painel */
+.hoje{display:flex;align-items:center;justify-content:space-between;gap:22px;position:relative;overflow:hidden;margin-top:22px;padding:23px 25px;border-radius:24px;border:1px solid rgba(198,242,50,.2);background:linear-gradient(125deg,rgba(198,242,50,.13),rgba(27,30,36,.92) 54%,rgba(27,30,36,.98));box-shadow:0 18px 44px rgba(0,0,0,.16)}
+.hoje::after{content:"";position:absolute;width:260px;height:260px;right:-100px;top:-150px;border-radius:50%;background:radial-gradient(circle,rgba(198,242,50,.18),transparent 68%);pointer-events:none}
+.hoje h2{font-size:27px;line-height:1.12;letter-spacing:-.015em;margin:5px 0 6px;position:relative}
+.hoje p{margin:0;color:var(--muted);font-size:14.5px;line-height:1.5;position:relative}
+.hoje .go{margin:0;position:relative;flex:none}
+.hoje.tranquilo{border-color:var(--line);background:linear-gradient(125deg,rgba(244,243,239,.055),var(--surface))}
+.hoje.tranquilo::after{background:radial-gradient(circle,rgba(244,243,239,.08),transparent 68%)}
+
+/* cards das marcas */
+.marca{position:relative;overflow:hidden;display:flex;flex-direction:column;min-height:100%}
+.marca.rabisco{--ink:#1c1a17;--muted:#7a7264;--acc:#1c1a17;--onacc:#f4f1ea;--line:#ddd5c6;--surface:#fbf9f4}
+.marca.rabisco .barra i{background:#1c1a17}
+.marca.rabisco .post{background:rgba(28,26,23,.045)}
+.marca::after{content:"";position:absolute;width:230px;height:230px;right:-100px;top:-120px;border-radius:50%;pointer-events:none;z-index:0}
+.marca.viviomed::after{background:radial-gradient(circle,rgba(198,242,50,.16),transparent 68%)}
+.marca.rabisco::after{background:radial-gradient(circle,rgba(176,58,46,.08),transparent 68%)}
+.marca>*{position:relative;z-index:1}
+.marca-topo{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.marca h2{font-size:34px;letter-spacing:-.025em;line-height:1;margin:0}
+.marca .handle{margin:5px 0 0}
+.status-conta{display:inline-flex;align-items:center;gap:6px;flex:none;font-size:11px;font-weight:800;letter-spacing:.02em;border:1px solid currentColor;border-radius:999px;padding:5px 9px;opacity:.72}
+.status-conta i{width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
+.status-conta.off{color:var(--warn);opacity:.95}
+.marca .kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:22px;align-items:start}
+.marca .kpi{min-width:0}
+.marca.viviomed .kpi b,.marca .kpi b{font-family:var(--font-display);font-size:33px;font-weight:600;letter-spacing:-.03em}
+.marca .kpi span{display:block;font-size:11.5px;line-height:1.35;opacity:.65;margin-top:4px}
+.marca .barra{height:6px;margin:20px 0 7px;background:rgba(128,128,128,.2)}
+.marca .meta{font-size:12.5px}
+.pipeline{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0 0}
+.chip{display:inline-flex;align-items:center;gap:6px;min-height:29px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);font-size:11.5px;font-weight:800;color:var(--muted);background:rgba(128,128,128,.08);white-space:nowrap}
+.chip b{font-size:12px;color:var(--ink)}
+.chip.pronta{border-color:rgba(198,242,50,.34);color:var(--onacc);background:var(--acc)}
+body.rabisco .chip.pronta,.marca.rabisco .chip.pronta{border-color:transparent}
+.chip.pronta b{color:inherit}
+.chip.publicando{border-color:rgba(139,214,109,.35);color:var(--ok)}
+.marca .ultimos{margin-top:17px;flex:1}
+.marca .post{background:rgba(128,128,128,.045)}
+.marca .post img{width:48px;height:60px;border-radius:10px}
+.marca .abrir{margin-top:21px}
+.marca .legenda-vazia{font-size:12px;color:var(--muted)}
+
+/* navegação por abas da jornada */
+.abas{display:flex;gap:5px;padding:5px;margin-top:20px;border:1px solid var(--line);border-radius:17px;background:var(--surface)}
+.aba{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:47px;border:0;border-radius:12px;background:transparent;color:var(--muted);font-size:14px;font-weight:800;letter-spacing:.01em}
+.aba:hover{color:var(--ink);transform:none}
+.aba.on{background:var(--acc);color:var(--onacc);box-shadow:0 6px 18px rgba(0,0,0,.16)}
+.aba .conta{display:inline-grid;place-items:center;min-width:21px;height:21px;padding:0 6px;border-radius:999px;background:rgba(128,128,128,.18);font-size:11px}
+.aba.on .conta{background:rgba(0,0,0,.12)}
+
+/* cabeçalho de seção dentro dos cards */
+.sec-cab{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:16px}
+.sec-cab h2{font-size:24px;line-height:1.15;letter-spacing:-.015em;margin:4px 0 0}
+.sec-cab .detalhe{margin:5px 0 0}
+.sec-cab .rot-etapa{font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+
+/* compositor de nova criação */
+.composer{margin-top:18px;padding:24px}
+.composer .ias{margin-top:16px}
+.ia{position:relative;min-height:98px;padding:14px 14px 13px;border-radius:15px;background:rgba(128,128,128,.035)}
+.ia:hover{border-color:var(--acc);transform:translateY(-1px)}
+.ia.on{background:rgba(198,242,50,.075);box-shadow:inset 0 0 0 1px var(--acc)}
+body.rabisco .ia.on{background:rgba(28,26,23,.055)}
+body.rabisco .ia.on{border-color:var(--acc)}
+.ia b{font-family:var(--font-ui);font-size:15px;line-height:1.2;padding-right:8px}
+.ia small{margin-top:5px;font-size:11.5px;line-height:1.42}
+.ia-selo{display:inline-block;margin-bottom:8px;font-size:9.5px;font-weight:900;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:3px 7px}
+.ia.on .ia-selo{color:var(--ink);border-color:var(--acc)}
+.composer .rot{margin-top:20px}
+.composer .temas{margin-top:10px}
+.composer .temas button{min-height:40px;padding:8px 14px;font-size:13px}
+.composer .tema{margin-top:10px;min-height:46px}
+.composer-linha{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;flex-wrap:wrap;margin-top:18px}
+.composer-linha .campo-grupo{min-width:240px;flex:1}
+.composer-linha .go{margin:0}
+.composer-linha .aviso{margin:0;flex-basis:100%;min-height:4px}
+.aviso.ok{color:var(--ok)}
+.aviso.erro{color:var(--danger)}
+body.rabisco .aviso.ok{color:#2e6f31}
+body.rabisco .aviso.erro{color:#a33125}
+
+/* fila de produção: um card por pedido, sem esconder os outros */
+.producoes{display:flex;flex-direction:column;gap:10px}
+.prod{padding:16px 17px;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
+.prod-topo{display:flex;align-items:flex-start;gap:10px}
+.prod-topo .pulso{margin-top:7px;flex:none}
+.prod-titulo{min-width:0;flex:1}
+.prod-titulo b{display:block;font-size:16px;line-height:1.3}
+.prod-meta{display:block;margin-top:3px;color:var(--muted);font-size:12.5px;line-height:1.45}
+.prod-etapa{margin:10px 0 0 21px;font-size:14px;font-weight:700;line-height:1.45}
+.prod-tempo{flex:none;color:var(--muted);font-size:12px;font-weight:700;border:1px solid var(--line);border-radius:999px;padding:5px 9px;white-space:nowrap}
+.prod-acoes{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0 0 21px}
+.prod-acoes button{min-height:40px;padding:8px 14px;border-radius:999px;border:1.5px solid var(--line);background:transparent;color:var(--ink);font-size:13px;font-weight:800}
+.prod-acoes .copiar{border-color:var(--acc);color:var(--ink)}
+.prod-acoes .perigo:hover{border-color:var(--danger);color:var(--danger)}
+.motor-atual{display:flex;gap:10px;align-items:flex-start;padding:14px 16px;border:1px solid rgba(198,242,50,.25);border-radius:15px;background:rgba(198,242,50,.055);margin-bottom:12px}
+.motor-atual .pulso{margin-top:6px;flex:none}
+.motor-atual b{display:block;font-size:15px}
+.motor-atual p{margin:3px 0 0;color:var(--muted);font-size:13px;line-height:1.5}
+.vazio-box{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:20px;border:1px dashed var(--line);border-radius:16px;background:rgba(128,128,128,.03)}
+.vazio-box p{margin:0;color:var(--muted);font-size:14px;line-height:1.55}
+.vazio-box .secundario{margin:0;flex:none}
+
+/* cartões das peças prontas */
+.criacoes{grid-template-columns:repeat(auto-fill,minmax(235px,1fr))}
+.criacao{border-radius:18px;background:var(--surface)}
+.criacao .info{display:flex;flex-direction:column;gap:5px;padding:14px 16px 15px}
+.criacao .info b{font-size:15.5px;line-height:1.32}
+.criacao .info small{font-size:12px;line-height:1.4}
+.criacao .leg-card{margin-top:4px}
+.criacao .revisar{width:100%;min-height:42px;border:0;border-radius:999px;background:var(--acc);color:var(--onacc);font-size:13px;font-weight:900;padding:9px 14px;margin-top:8px}
+.criacao .revisar:hover{box-shadow:0 8px 20px rgba(0,0,0,.16)}
+.criacao .acoes-sec{display:flex;justify-content:space-between;gap:8px;margin-top:6px}
+.criacao .acoes-sec button{border:0;background:none;padding:5px 2px;min-height:32px;color:var(--muted);font-size:11.5px;font-weight:800}
+.criacao .acoes-sec button:hover{color:var(--ink);transform:none}
+
+/* mesa de aprovação */
+.fecho-cabecalho{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:18px}
+.fecho-cabecalho h2{font-size:27px;line-height:1.16;letter-spacing:-.02em;margin:4px 0 0}
+.fecho-cabecalho .secundario{margin:0;min-height:42px;padding:9px 16px;font-size:13px}
+.fecho-acoes{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:none}
+.fecho-acoes .go{margin:0;min-height:42px;padding:9px 18px;font-size:13px;letter-spacing:0}
+.chip-sujo{display:inline-flex;align-items:center;gap:6px;width:fit-content;margin-top:8px;color:var(--muted);font-size:12px;font-weight:700}
+.chip-sujo i{width:6px;height:6px;border-radius:50%;background:var(--warn);flex:none}
+.fecho .inteligencia{margin-top:0}
+.analise{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px 28px}
+.analise .kpi b{font-family:var(--font-display);font-weight:600;letter-spacing:-.02em}
+
+/* históricos recolhidos */
+.card details.hist detalhes{color:var(--muted)}
+.historico-lista{margin-top:10px;display:flex;flex-direction:column;gap:8px}
+.historico-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-size:13px}
+.historico-item span{color:var(--muted);line-height:1.4}
+.historico-item b{display:block;color:var(--ink);font-size:13.5px;margin-bottom:2px}
+.historico-item button{flex:none;min-height:38px;padding:7px 12px;border:1.5px solid var(--line);border-radius:999px;background:transparent;color:var(--ink);font-size:12px;font-weight:800}
+
+/* utilidades de interface */
+.voltar-linha{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.voltar-linha .voltar{margin:0}
+.historico-card{padding:18px 22px;background:transparent}
+.historico-card summary{font-family:var(--font-display);font-size:19px;font-weight:600;cursor:pointer}
+.historico-card[open] summary{margin-bottom:6px}
+.toasts{position:fixed;right:22px;bottom:22px;z-index:45;display:flex;flex-direction:column;gap:8px;width:min(400px,calc(100vw - 44px));pointer-events:none}
+.toast{pointer-events:auto;padding:13px 15px;border-radius:14px;background:var(--ink);color:var(--bg);box-shadow:var(--shadow);font-size:13.5px;line-height:1.45;font-weight:700;animation:toastEntra .22s ease}
+.toast.erro{background:#ff927f;color:#2b0d08}
+.toast small{display:block;font-weight:500;opacity:.7;margin-top:4px}
+@keyframes toastEntra{from{transform:translateY(8px);opacity:0}to{transform:none;opacity:1}}
+.carregando{display:flex;flex-direction:column;gap:12px}
+.esqueleto{height:18px;border-radius:8px;background:linear-gradient(90deg,rgba(128,128,128,.12),rgba(128,128,128,.23),rgba(128,128,128,.12));background-size:200% 100%;animation:brilho 1.4s infinite linear}
+.esqueleto.curto{width:42%}.esqueleto.medio{width:68%}.esqueleto.alto{height:112px}
+@keyframes brilho{from{background-position:200% 0}to{background-position:-200% 0}}
+
+@media(max-width:760px){
+ body{padding:18px 14px 64px}
+ .barra-app{margin-bottom:22px;gap:10px}
+ .marca-nome{font-size:16px}
+ .barra-info .selo{display:none}
+ h1{font-size:32px}
+ .hoje{flex-direction:column;align-items:flex-start;padding:20px}
+ .hoje .go{width:100%}
+ .marca .kpis{gap:10px}
+ .marca .kpi b{font-size:28px}
+ .analise{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .abas{margin-top:16px}
+ .sec-cab{flex-direction:column;gap:8px}
+ .vazio-box{flex-direction:column;align-items:flex-start}
+ .vazio-box .secundario{width:100%}
+ .composer{padding:18px}
+ .composer .ias{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .composer .ia:last-child{grid-column:1/-1}
+ .composer-linha{align-items:stretch}
+ .composer-linha .go{width:100%}
+ .criacoes{grid-template-columns:1fr 1fr}
+ .fecho-cabecalho{flex-direction:column}
+ .fecho-cabecalho .secundario{width:100%}
+ .fecho-acoes{width:100%}
+ .fecho-acoes .go,.fecho-acoes .secundario{flex:1;width:auto}
+ .toasts{right:12px;bottom:12px;width:calc(100vw - 24px)}
+}
+@media(max-width:520px){
+ .criacoes{grid-template-columns:1fr}
+ .status-conta{display:none}
+}
+</style></head><body><main>
+<header class="barra-app">
+  <button class="marca-app" onclick="navega('#/')" aria-label="Voltar ao início do acompanhador">
+    <span class="marca-simbolo" aria-hidden="true">
+      <svg viewBox="0 0 200 200"><path d="M66 67 100 133 120 93" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/><circle cx="132" cy="70" r="11.5" fill="currentColor"/></svg>
+    </span>
+    <span class="marca-nome">texto no traço<small>acompanhador local</small></span>
+  </button>
+  <div class="barra-info">
+    <span class="sistema" id="sistema" title="Servidor local do acompanhador"><i></i> servidor local</span>
+    <span class="selo" title="Versão viva do acompanhador"><b>v2.1</b> · <span id="versao">acompanhador</span></span>
+  </div>
+</header>
+<div class="topo" id="topoPagina">
+  <div><h1 id="titulo">Texto no traço</h1>
+  <p class="sub" id="subtitulo">Acompanhador das criações. Você escolhe a IA, acompanha a produção na jornada da marca e, no fim, escolhe como postar.</p></div>
+</div>
+<div id="conteudo"><p class="vazio" style="margin-top:30px">Carregando…</p></div>
+<p class="rodape" id="rodape">Na jornada de cada marca: escolha a IA, acompanhe a produção, aprove ou negue com entrevista, e escolha o modelo de post.</p>
+</main>
+<div class="toasts" id="toasts" aria-live="polite" aria-atomic="false"></div>
+<div class="modal-fundo" id="modalFundo" role="dialog" aria-modal="true">
+  <div class="modal"><p id="modalTexto"></p>
+  <div class="acoes"><button class="go" id="modalOk">Confirmar</button>
+  <button class="secundario" id="modalCancela">Cancelar</button></div></div>
+</div>
+<script>
+"use strict";
+var MARCAS={
+  viviomed:{nome:"VivioMed",handle:"@vivio.med",conta:"viviomed",meta:100},
+  rabisco:{nome:"Rabisco",handle:"@vicmartellacci",conta:"vicmartellacci",meta:300}
+};
+var estado={rota:"dash",marca:null,criacoes:[],pecas:[],atual:null,sel:null,
+  escolha:{},design:{},legenda:"",entrevista:null,formatoPedido:null,negada:null,ia:"muse",tema:"",tipoPedido:"Post",historico:[],ias:[],feed:{},insights:{},carregandoFeed:false,erroContas:false,erroFeed:{},erroPainel:false,avisoFecho:"",ordem:"reach",editor:null,telaSel:0,tituloEd:"",frasesEd:[],mockup:true,ferramenta:"texto",arrastando:null,sugestoes:{},sugerindo:"",estruturada:false,
+  aba:"jornada",enviandoPedido:false,avisoPedido:"",avisoPedidoTipo:"",authServidor:false,sistemaOk:true,
+  paineis:{},painelCarregado:false,pendenteFoco:null,descartadas:[],publicando:false};
+function editando(){var a=document.activeElement;
+  return !!(a&&(a.tagName==="INPUT"||a.tagName==="TEXTAREA"||a.tagName==="SELECT"||a.isContentEditable))}
+function $(s){return document.querySelector(s)}
+function toast(texto,tipo){
+  var lista=$("#toasts");if(!lista)return;
+  var el=document.createElement("div");el.className="toast"+(tipo==="erro"?" erro":"");
+  el.textContent=texto;lista.appendChild(el);
+  setTimeout(function(){el.style.opacity="0";el.style.transform="translateY(6px)";
+    setTimeout(function(){el.remove()},260)},5200);
+}
+function atualizaSistema(){
+  var el=$("#sistema");if(!el)return;
+  el.className="sistema"+(estado.sistemaOk?"":" off");
+  el.innerHTML="<i></i> "+(estado.sistemaOk?"servidor local":"servidor local fora");
+}
+function carregaSistema(){
+  fetch("/api/status").then(function(r){return r.ok?r.json():Promise.reject()}).then(function(d){
+    var antes=estado.authServidor,ligado=estado.sistemaOk;
+    estado.sistemaOk=!!d.ok;estado.authServidor=!!d.chave_instagram;
+    atualizaSistema();
+    if((antes!==estado.authServidor||ligado!==estado.sistemaOk)&&!editando()&&!estado.entrevista)render();
+  }).catch(function(){
+    if(estado.sistemaOk){estado.sistemaOk=false;atualizaSistema();if(!editando()&&!estado.entrevista)render()}
+  });
+}
+// Sair de uma edição não aplicada pede confirmação; o app nunca descarta
+// trabalho em silêncio por causa de um clique ou de um auto-recarga.
+function navega(destino){
+  if(estado.publicando){toast("Publicação em andamento. Espere a resposta antes de sair.");return false}
+  if(estado.rota==="marca"&&estado.sel&&sujo()){
+    confirmaPainel("Há alterações não aplicadas nesta peça. Sair agora e descartar a edição?",
+      "Sair sem aplicar").then(function(ok){
+      if(!ok)return;
+      estado.sel=null;estado.legenda="";estado.entrevista=null;estado.sugestoes={};
+      estado.pendenteFoco=null;location.hash=destino;
+    });
+    return false;
+  }
+  location.hash=destino;return true;
+}
+function publicacaoEmCurso(){
+  if(!estado.publicando)return false;
+  toast("Publicação em andamento. Espere a resposta antes de mudar a peça.");
+  return true;
+}
+// O wrapper do dock (WKWebView) não mostra confirm()/alert() do JavaScript:
+// confirmação é modal dentro da página, senão Publicar nunca publica.
+function confirmaPainel(texto,okTexto){
+  return new Promise(function(resolve){
+    var fundo=$("#modalFundo"),ok=$("#modalOk"),cancela=$("#modalCancela");
+    $("#modalTexto").textContent=texto;ok.textContent=okTexto||"Confirmar";
+    cancela.style.display="";fundo.className="modal-fundo aberto";ok.focus();
+    function fecha(v){fundo.className="modal-fundo";ok.onclick=null;cancela.onclick=null;resolve(v)}
+    ok.onclick=function(){fecha(true)};cancela.onclick=function(){fecha(false)};
+  });
+}
+function avisoPainel(texto){
+  return new Promise(function(resolve){
+    var fundo=$("#modalFundo"),ok=$("#modalOk"),cancela=$("#modalCancela");
+    $("#modalTexto").textContent=texto;ok.textContent="Entendi";
+    cancela.style.display="none";fundo.className="modal-fundo aberto";ok.focus();
+    ok.onclick=function(){fundo.className="modal-fundo";ok.onclick=null;resolve()};
+  });
+}
+document.addEventListener("keydown",function(e){
+  var fundo=$("#modalFundo");if(!fundo||!fundo.classList.contains("aberto"))return;
+  var ok=$("#modalOk"),cancela=$("#modalCancela");
+  if(e.key==="Escape"){e.preventDefault();if(cancela.style.display!=="none")cancela.click();else ok.click();return}
+  if(e.key==="Tab"){
+    var alvos=[ok];if(cancela.style.display!=="none")alvos.push(cancela);
+    var i=alvos.indexOf(document.activeElement);
+    e.preventDefault();alvos[(i+(e.shiftKey?-1:1)+alvos.length)%alvos.length].focus();
+  }
+});
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function fmt(n){return n==null?"—":Number(n).toLocaleString("pt-BR")}
+function chave(){try{var k=localStorage.getItem("wd.mcp.convite")||"";return/^[A-Za-z0-9_-]{16,128}$/.test(k)?k:""}catch(e){return""}}
+function api(rota,conta){var h={};if(chave())h.Authorization="Bearer "+chave();
+  return fetch("/api/instagram/"+rota+"?conta="+conta,{headers:h})
+  .then(function(r){return r.ok?r.json():null}).catch(function(){return null})}
+function cache(marca,tipo,dados){try{if(dados)localStorage.setItem("acomp."+marca+"."+tipo,JSON.stringify(dados));
+  return JSON.parse(localStorage.getItem("acomp."+marca+"."+tipo)||"null")}catch(e){return dados}}
+function carregaContas(){
+  if(estado.carregandoFeed)return; estado.carregandoFeed=true;
+  var pend=[];
+  Object.keys(MARCAS).forEach(function(m){
+    pend.push(api("feed",MARCAS[m].conta).then(function(d){
+      estado.erroFeed[m]=!(d&&d.connected);estado.feed[m]=cache(m,"feed",d)}));
+    pend.push(api("insights",MARCAS[m].conta).then(function(d){estado.insights[m]=cache(m,"insights",d)}));
+  });
+  Promise.all(pend).then(function(){estado.carregandoFeed=false;
+    estado.erroContas=!Object.keys(MARCAS).some(function(m){return estado.feed[m]&&estado.feed[m].connected});
+    if(estado.rota==="dash")carregaPainelDash();
+    if(!editando()&&!estado.entrevista)render()});
+}
+function kpis(m){
+  var f=estado.feed[m]||cache(m,"feed"),i=estado.insights[m]||cache(m,"insights");
+  var pr=(f&&f.profile)||{},t=(i&&i.total7)||{};
+  return{seg:pr.followers_count,posts:pr.media_count,alcance:t.reach,
+    visitas:t.profile_views,engajadas:t.accounts_engaged,
+    media:(f&&f.media)||[],dias:(i&&i.alcance_dia)||[],conectado:!!(f&&f.connected)};
+}
+function postsHtml(m,limite){
+  var k=kpis(m);
+  if(!k.media.length)return '<p class="vazio">Sem posts lidos ainda.</p>';
+  return k.media.slice(0,limite).map(function(p){
+    var cap=String(p.caption||"Sem legenda").split("\n")[0].slice(0,80);
+    var img=p.thumbnail_url||p.media_url||"";
+    return '<a class="post" href="'+esc(p.permalink||"#")+'" target="_blank" rel="noopener">'
+      +(img?'<img src="'+esc(img)+'" alt="">':"")
+      +'<span><b>'+esc(cap)+'</b><br><small>♥ '+fmt(p.like_count)+' · 💬 '+fmt(p.comments_count)+'</small></span></a>';
+  }).join("");
+}
+function dadoVelhoHtml(m){
+  if(!estado.erroFeed[m])return "";
+  var tem=!!(estado.feed[m]||cache(m,"feed"));
+  return '<p class="aviso sem-leg">'+(tem
+    ?"Sem leitura nova do Instagram agora: mostrando o último dado guardado."
+    :"Sem leitura do Instagram agora e sem dado guardado ainda.")
+    +' <button class="copiar" style="min-height:34px" onclick="carregaContas()">Tentar de novo</button></p>';
+}
+function conviteHtml(){
+  if(!estado.erroContas)return "";
+  if(chave()||estado.authServidor){
+    return '<div class="card"><h2>Instagram sem leitura agora</h2>'
+      +'<p class="vazio">A chave de acesso já está guardada neste Mac, mas o feed não respondeu. '
+      +'Pode ser rede ou token; os dados guardados continuam na tela.</p>'
+      +'<button class="secundario" style="margin:14px 0 0" onclick="carregaContas()">Verificar de novo</button></div>';
+  }
+  return '<div class="card"><h2>Conectar as contas</h2>'
+    +'<p class="vazio">O acompanhador ainda não tem uma chave para ler e publicar no Instagram. '
+    +'Cole o link de convite uma vez; ele fica só neste aparelho, e o servidor do Mac usa a chave guardada.</p>'
+    +'<div class="convite"><input id="conviteInput" placeholder="Cole o link de convite">'
+    +'<button class="go" style="margin:0" onclick="salvaConvite()">Salvar convite</button></div></div>';
+}
+function salvaConvite(){
+  var v=($("#conviteInput").value||"").trim();
+  var m=v.match(/([A-Za-z0-9_-]{16,128})\s*$/);
+  if(!m){avisoPainel("Não achei a chave nesse texto. Cole o link inteiro.");return}
+  try{localStorage.setItem("wd.mcp.convite",m[1])}catch(e){} estado.erroContas=false;
+  carregaContas();render();
+}
+
+var IMPULSIONADOS={viviomed:["retatrutida","ozivy","tirzepatida emagrece"],
+ rabisco:["a calma também é movimento","chamei de maturidade","ninguém veio me consertar"]};
+function gastos(m){try{return JSON.parse(localStorage.getItem("acomp.gastos."+m)||"{}")}catch(e){return{}}}
+function salvaGasto(m,id,campo,valor){var g=gastos(m);g[id]=g[id]||{};
+ if(campo==="pago")g[id].pago=valor;else g[id].gasto=valor===""?null:Number(String(valor).replace(",","."));
+ try{localStorage.setItem("acomp.gastos."+m,JSON.stringify(g))}catch(e){}render()}
+function postsDetalhe(m){
+ var k=kpis(m),ins=((estado.insights[m]||cache(m,"insights")||{}).posts_insights)||{},g=gastos(m);
+ return k.media.map(function(p){var i=ins[p.id]||{},cap=String(p.caption||"Sem legenda").split("\n")[0];
+  var hist=IMPULSIONADOS[m].some(function(t){return cap.toLowerCase().indexOf(t)>=0});
+  var reg=g[p.id]||{};
+  return{id:p.id,cap:cap,link:p.permalink,img:p.thumbnail_url||p.media_url||"",data:p.timestamp,
+   tipo:p.media_type,likes:p.like_count,comentarios:p.comments_count,
+   reach:i.reach,views:i.views,saved:i.saved,shares:i.shares,interacoes:i.total_interactions,
+   pago:reg.pago!=null?reg.pago:hist,historico:hist&&reg.pago==null,gasto:reg.gasto!=null?reg.gasto:null}});
+}
+function ordena(c){estado.ordem=c;render()}
+function brl(v){return v==null?"—":"R$ "+Number(v).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2})}
+function analisesHtml(m){
+ var M=MARCAS[m],k=kpis(m),posts=postsDetalhe(m);
+ var comDado=posts.filter(function(p){return p.reach!=null||p.views!=null});
+ var ord=estado.ordem;
+ var ordenados=comDado.slice().sort(function(a,b){return (b[ord]||0)-(a[ord]||0)});
+ var melhorId=ordenados.length?ordenados[0].id:null;
+ var pagos=posts.filter(function(p){return p.pago}),org=posts.filter(function(p){return !p.pago});
+ function melhor(lista){return lista.filter(function(p){return p.reach!=null})
+   .sort(function(a,b){return b.reach-a.reach})[0]}
+ var mp=melhor(pagos),mo=melhor(org);
+ var gastoTotal=pagos.reduce(function(s,p){return s+(p.gasto||0)},0);
+ var comGasto=pagos.filter(function(p){return p.gasto!=null});
+ var alcancePago=comGasto.reduce(function(s,p){return s+(p.reach||0)},0);
+ var html='<section class="card"><div class="sec-cab"><div><span class="eyebrow">Análises detalhadas</span>'
+  +'<h2>'+M.handle+'</h2></div></div><div class="analise">'
+  +'<div class="kpi"><b>'+fmt(k.seg)+'</b><span>seguidores · meta '+M.meta+' (faltam '+Math.max(0,M.meta-(k.seg||0))+')</span></div>'
+  +'<div class="kpi"><b>'+fmt(k.alcance)+'</b><span>alcance 7 dias</span></div>'
+  +'<div class="kpi"><b>'+fmt(k.visitas)+'</b><span>visitas ao perfil 7 dias</span></div>'
+  +'<div class="kpi"><b>'+fmt(k.engajadas)+'</b><span>contas engajadas 7 dias</span></div>'
+  +'<div class="kpi"><b>'+brl(comGasto.length?gastoTotal:null)+'</b><span>gasto registrado em '+comGasto.length+' de '+pagos.length+' posts pagos</span></div>'
+  +'<div class="kpi"><b>'+(alcancePago?brl(gastoTotal/alcancePago*1000):"—")+'</b><span>custo por mil de alcance (posts com gasto)</span></div></div>';
+ html+='<p class="detalhe">Melhor orgânico: <b>'+esc(mo?mo.cap.slice(0,70):"—")+'</b> ('+fmt(mo&&mo.reach)+' de alcance) · '
+  +'Melhor pago: <b>'+esc(mp?mp.cap.slice(0,70):"—")+'</b> ('+fmt(mp&&mp.reach)+' de alcance'
+  +(mp&&mp.gasto!=null?", "+brl(mp.gasto):", gasto não registrado")+')</p>';
+ // gráfico alcance por post, cor = pago/orgânico, legenda batendo
+ var top=comDado.slice().sort(function(a,b){return (b.reach||0)-(a.reach||0)}).slice(0,8);
+ var maxR=Math.max.apply(null,top.map(function(p){return p.reach||0}).concat([1]));
+ var corPago="#f5b301",corOrg=(m==="viviomed"?"#c6f432":"#1c1a17");
+ html+='<div class="legenda-graf"><span><i style="background:'+corPago+'"></i>pago / impulsionado</span>'
+  +'<span><i style="background:'+corOrg+'"></i>orgânico / gratuito</span><span>alcance por post</span></div>'
+  +'<div class="barras-post">'+top.map(function(p){
+   return '<div class="linha"><span>'+esc(p.cap.slice(0,34))+'</span>'
+    +'<span class="trilho"><i style="width:'+Math.max(2,Math.round((p.reach||0)/maxR*100))
+    +'%;background:'+(p.pago?corPago:corOrg)+'"></i></span><b>'+fmt(p.reach)+'</b></div>'}).join("")+"</div>";
+ if(k.dias.length){
+  var max=Math.max.apply(null,k.dias.map(function(d){return d.v||0}).concat([1]));
+  html+='<div class="dias">'+k.dias.map(function(d){
+   return '<i style="height:'+Math.max(4,Math.round((d.v||0)/max*100))+'%" title="'+esc(d.d)+' · '+fmt(d.v)+'"></i>'}).join("")
+   +'</div><p class="detalhe">Alcance por dia, últimos 14 dias.</p>';
+ }
+ // tabela ordenável
+ var cols=[["reach","Alcance"],["views","Views"],["likes","Curtidas"],["comentarios","Coment."],
+  ["saved","Salvos"],["shares","Compart."],["interacoes","Interações"]];
+ html+='<p class="detalhe" style="margin-top:18px">Toque num título pra ordenar. Linha destacada é o melhor na métrica escolhida. '
+  +'A API não entrega o gasto nem seguidores por post: marque pago/orgânico e registre o gasto uma vez, fica guardado aqui.</p>'
+  +'<div style="overflow-x:auto"><table class="tabela"><tr><th>Post</th>'
+  +cols.map(function(c){return '<th tabindex="0" role="button" aria-label="Ordenar por '+c[1]+'" onclick="ordena(\''+c[0]+'\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();ordena(\''+c[0]+'\')}">'+c[1]+(ord===c[0]?" ↓":"")+'</th>'}).join("")
+  +'<th>Pago?</th><th>Gasto R$</th></tr>'
+  +ordenados.concat(posts.filter(function(p){return p.reach==null&&p.views==null})).map(function(p){
+   return '<tr'+(p.id===melhorId?' class="melhor"':"")+'><td><a href="'+esc(p.link||"#")
+    +'" target="_blank" rel="noopener" style="color:inherit">'+esc(p.cap.slice(0,64))+'</a><br><small>'
+    +esc(String(p.data||"").slice(0,10))+" · "+esc(p.tipo||"")+'</small></td>'
+    +cols.map(function(c){return "<td>"+fmt(p[c[0]])+"</td>"}).join("")
+    +'<td><button class="'+(p.pago?"selo-pago":"selo-org")+'" style="border:0;cursor:pointer" title="Toque pra alternar" onclick="salvaGasto(\''+m+'\',\''+p.id+'\',\'pago\','+(!p.pago)+')">'
+    +(p.pago?"pago":"orgânico")+'</button>'+(p.historico?'<br><small>histórico</small>':"")+'</td>'
+    +'<td>'+(p.pago?'<input class="gasto" inputmode="decimal" placeholder="registrar" value="'
+      +(p.gasto!=null?String(p.gasto).replace(".",","):"")
+      +'" onchange="salvaGasto(\''+m+'\',\''+p.id+'\',\'gasto\',this.value)">':"R$ 0")+'</td></tr>'}).join("")
+  +"</table></div></section>";
+ return html;
+}
+function contaAoVivo(m){
+  if(estado.erroFeed[m])return '<span class="status-conta off"><i></i>sem leitura</span>';
+  if(kpis(m).conectado)return '<span class="status-conta"><i></i>Instagram ao vivo</span>';
+  return "";
+}
+function carregaPainelDash(){
+  if(estado.rota!=="dash")return;
+  var pend=Object.keys(MARCAS).map(function(m){
+    return fetch("/api/painel/estado?marca="+m).then(function(r){return r.ok?r.json():null})
+      .then(function(d){if(d&&d.ok)estado.paineis[m]=d}).catch(function(){});
+  });
+  Promise.all(pend).then(function(){
+    estado.painelCarregado=true;
+    var assinatura=JSON.stringify(estado.paineis);
+    if(assinatura===estado._dashAssinatura)return;
+    estado._dashAssinatura=assinatura;
+    if(estado.rota==="dash"&&!editando())render();
+  });
+}
+function prontasDasMarcas(){
+  var lista=[];
+  Object.keys(MARCAS).forEach(function(m){
+    var p=estado.paineis[m];if(!p)return;
+    (p.criacoes||[]).forEach(function(c){
+      if(c.estado==="pronta")lista.push({m:m,c:c});
+    });
+  });
+  return lista;
+}
+function dashResumoHtml(){
+  if(!estado.painelCarregado)
+    return '<div class="hoje tranquilo"><div><span class="eyebrow">Acompanhador local</span>'
+      +'<h2>Lendo as jornadas das marcas…</h2><p>Em instantes aparece aqui a próxima peça que precisa de você.</p></div></div>';
+  var prontas=prontasDasMarcas();
+  var produzindo=0;
+  Object.keys(MARCAS).forEach(function(m){
+    var p=estado.paineis[m];if(p&&p.resumo)produzindo+=Number(p.resumo.produzindo||0);
+  });
+  if(prontas.length){
+    var p=prontas[0],M=MARCAS[p.m];
+    return '<div class="hoje"><div><span class="eyebrow">Sua próxima ação</span>'
+      +'<h2>'+prontas.length+(prontas.length===1?" peça pronta":" peças prontas")+' para você decidir</h2>'
+      +'<p>'+esc(p.c.titulo)+' · '+M.nome+' '+M.handle+'</p></div>'
+      +'<button class="go" onclick="revisarPronta(\''+p.m+'\',\''+esc(p.c.id)+'\')">Revisar agora →</button></div>';
+  }
+  if(produzindo){
+    return '<div class="hoje"><div><span class="eyebrow">Sua próxima ação</span>'
+      +'<h2>'+produzindo+(produzindo===1?" peça em produção":" peças em produção")+'</h2>'
+      +'<p>Acompanhe a etapa e o dono de cada pedido na jornada da marca.</p></div>'
+      +'<button class="go" onclick="abreMarca(\'viviomed\')">Abrir jornada →</button></div>';
+  }
+  return '<div class="hoje tranquilo"><div><span class="eyebrow">Tudo em ordem</span>'
+    +'<h2>Nenhuma peça esperando decisão</h2>'
+    +'<p>Quando uma produção fechar, ela aparece aqui para você aprovar, editar ou publicar.</p></div></div>';
+}
+function renderDash(){
+  document.body.className="";$("#titulo").textContent="Texto no traço";
+  $("#subtitulo").textContent="Sua central local de produção. Acompanhe as marcas, decida o que entra no feed e publique no Instagram.";
+  document.title="Texto no traço · acompanhador";
+  var tema=$("#temaCor");if(tema)tema.setAttribute("content","#121418");
+  var html=conviteHtml()+dashResumoHtml()+'<div class="marcas">';
+  Object.keys(MARCAS).forEach(function(m){
+    var M=MARCAS[m],k=kpis(m),p=estado.paineis[m]||{},r=p.resumo||{};
+    html+='<section class="marca '+m+'"><div class="marca-topo"><div><h2>'+M.nome+'</h2>'
+      +'<p class="handle">'+M.handle+'</p></div>'+contaAoVivo(m)+'</div>'
+      +'<div class="kpis"><div class="kpi"><b>'+fmt(k.seg)+'</b><span>seguidores</span></div>'
+      +'<div class="kpi"><b>'+fmt(k.alcance)+'</b><span>alcance · 7 dias</span></div>'
+      +'<div class="kpi"><b>'+fmt(k.visitas)+'</b><span>visitas ao perfil · 7 dias</span></div></div>';
+    if(M.meta&&k.seg!=null){
+      var pct=Math.min(100,Math.round(k.seg/M.meta*100));
+      html+='<div class="barra" role="progressbar" aria-label="Meta de seguidores de '+M.nome+'" aria-valuemin="0" aria-valuemax="'+M.meta+'" aria-valuenow="'+k.seg+'"><i style="width:'+pct+'%"></i></div>'
+        +'<div class="meta">'+fmt(k.seg)+' de '+M.meta+' · faltam '+Math.max(0,M.meta-k.seg)+' até 31/12</div>';
+    }
+    var chips="";
+    if(Number(r.produzindo||0))chips+='<span class="chip">'+r.produzindo+' em produção</span>';
+    if(Number(r.pronta||0))chips+='<span class="chip pronta"><b>'+r.pronta+'</b> pronta'+(r.pronta>1?"s":"")+'</span>';
+    if(Number(r.publicada||0))chips+='<span class="chip publicando">'+r.publicada+' publicada'+(r.publicada>1?"s":"")+'</span>';
+    if(!estado.paineis[m])chips='<span class="chip">lendo jornada…</span>';
+    else if(!chips)chips='<span class="chip">sem peças registradas</span>';
+    html+='<div class="pipeline">'+chips+'</div>'
+      +dadoVelhoHtml(m)+'<div class="ultimos">'+postsHtml(m,3)+'</div>'
+      +'<button class="abrir" onclick="abreMarca(\''+m+'\')">Abrir '+M.nome+' →</button></section>';
+  });
+  $("#conteudo").innerHTML=html+"</div>";
+}
+function abreMarca(m){estado.pendenteFoco=null;return navega("#/"+m)}
+function revisarPronta(m,id){estado.pendenteFoco=id;return navega("#/"+m)}
+function midiaHtml(a){
+  if(!a)return '<div class="midia"><span class="vazio">sem arquivo</span></div>';
+  if(a.video)return '<div class="midia"><video src="'+esc(a.url)+'" muted playsinline preload="metadata"></video></div>';
+  return '<div class="midia"><img src="'+esc(a.url)+'" alt="" loading="lazy"></div>';
+}
+function criacaoCard(c){
+  var a=(c.arquivos||[])[0];
+  var leg=String(c.legenda||"").trim();
+  return '<div class="criacao'+(estado.sel===c.id?" sel":"")+'" onclick="seleciona(\''+esc(c.id)+'\')" style="cursor:pointer">'
+    +midiaHtml(a)+'<span class="info"><span class="estado">'+esc(c.estado)+'</span>'
+    +'<b>'+esc(c.titulo)+'</b><small>'+esc(c.origem||"")+(c.formato?" · "+esc(c.formato):"")
+    +(c.gates&&Object.values(c.gates).every(Boolean)?" · gates ✓":"")+'</small>'
+    +(leg?'<span class="leg-card">Legenda: '+esc(leg.split("\n")[0].slice(0,110))+'</span>'
+         :'<span class="leg-card sem-leg">Sem legenda — complete no fecho da peça.</span>')
+    +(c.estado==="pronta"?'<button class="revisar" onclick="event.stopPropagation();seleciona(\''+esc(c.id)+'\')">Revisar peça →</button>'
+      +'<span class="acoes-sec"><button onclick="event.stopPropagation();naoGostei(\''+esc(c.id)+'\')">Não aprovei</button>'
+      +'<button onclick="event.stopPropagation();negar(\''+esc(c.id)+'\')">Negar</button></span>':"")
+    +'</span>'
+    +'</div>';
+}
+function preencheSelecao(id){
+  estado.sel=id;estado.avisoFecho="";estado.sugestoes={};
+  var c=estado.criacoes.filter(function(x){return x.id===id})[0];
+  if(c){estado.legenda=c.legenda||"";
+    estado.escolha={formato:c.formato||"",destino:(c.destino==="Story"?"Feed + Story":c.destino)||"Feed",quando:c.quando||"",frase:c.frase||"",modelo:c.modelo_post||"",estilo:c.estilo||"",assinatura:c.assinatura||""};estado.design=Object.assign(designPadrao(estado.marca),c.design||{});if(c.ia)estado.ia=c.ia;iniciaEditor(c);}
+}
+function seleciona(id,semConfirmar){
+  if(publicacaoEmCurso())return;
+  if(estado.sel===id){
+    var foco=$("#fecho");if(foco)foco.scrollIntoView({behavior:"smooth"});
+    return;
+  }
+  if(!semConfirmar&&estado.sel&&estado.sel!==id&&sujo()){
+    confirmaPainel("Há alterações não aplicadas na peça aberta. Abrir outra e descartar essas alterações?",
+      "Abrir outra").then(function(ok){if(ok)seleciona(id,true)});
+    return;
+  }
+  preencheSelecao(id);
+  render();
+  var f=$("#fecho");if(f)f.scrollIntoView({behavior:"smooth"});
+}
+function opt(grupo,valores){
+  return '<div class="opt">'+valores.map(function(v){
+    return '<button class="'+(estado.escolha[grupo]===v?"on":"")+'" onclick="escolhe(\''+grupo+'\',\''+v+'\')">'+v+'</button>';
+  }).join("")+"</div>";
+}
+function escolhe(g,v){estado.escolha[g]=v;
+  if(g!=="formato")estado.formatoPedido=null;
+  render()}
+function escolheFrase(i){
+  var c=estado.criacoes.filter(function(x){return x.id===estado.sel})[0];
+  if(c&&c.frases&&c.frases[i]!=null){estado.escolha.frase=c.frases[i];render()}
+}
+
+
+var LAYOUTS={
+ viviomed:[["capa-tipografico","Foto na capa, resto tipográfico"],["faixa-solida","Foto com faixa sólida"],["dashboard","Dashboard de indicadores"],["tipografico","Tipográfico puro"]],
+ rabisco:[["papel-traco","Papel com traço"],["macro-papel","Macro no papel"],["respiro","Objeto pequeno, respiro"],["texto-traco","Texto no traço"]]};
+var DESTAQUES={
+ viviomed:[["lima","Lima","#c6f432"],["branco","Branco","#f4f3ef"],["verde","Verde suave","#7fb069"]],
+ rabisco:[["preto","Preto","#1c1a17"],["vermelho","Vermelho do ponto","#b03a2e"],["sepia","Sépia","#8a6d3b"]]};
+function designPadrao(m){return{layout:m==="rabisco"?"papel-traco":"capa-tipografico",
+  posicao:"base",tamanho:"M",destaque:m==="rabisco"?"preto":"lima",assinatura:"mostrar"}}
+function corDestaque(){var lista=DESTAQUES[estado.marca]||DESTAQUES.viviomed;
+  var d=lista.filter(function(x){return x[0]===estado.design.destaque})[0]||lista[0];return d[2]}
+function escolheDesign(g,v){estado.design[g]=v;
+  var t=telaAtual();
+  if(t){if(g==="posicao"||g==="tamanho")t[g]=v;
+    if(g==="layout"){t.layout=v;t.sem_foto=(v==="tipografico"||v==="texto-traco")}}
+  render()}
+function optDesign(g,pares){
+  return '<div class="opt">'+pares.map(function(p){
+    return '<button class="'+(estado.design[g]===p[0]?"on":"")+'" onclick="escolheDesign(\''+g+'\',\''+p[0]+'\')">'+p[1]+'</button>'}).join("")+"</div>"}
+function tituloDesign(c){
+  return (estado.editor&&estado.editor[0]&&estado.editor[0].chamada)
+    ||estado.escolha.frase||c.titulo||""}
+function designPreviewHtml(c,a){
+  var d=estado.design,m=estado.marca,cor=corDestaque();
+  var tam=d.tamanho==="P"?19:d.tamanho==="G"?30:24;
+  var titulo='<div class="regua" style="background:'+cor+(m==="rabisco"?';margin-left:auto;margin-right:auto':"")+'"></div>'
+    +'<div class="titulo-design" style="font-size:'+tam+'px">'+esc(tituloDesign(c))+'</div>';
+  var assina=d.assinatura!=="mostrar"?"":(m==="rabisco"
+    ?'<div class="assina"><img src="/midia/assinatura-victor.png" alt="assinatura"></div>'
+    :'<div class="assina" style="color:'+cor+'">@vivio.med</div>');
+  var foto=a&&!a.video?'<img class="foto" src="'+esc(a.url)+'" alt="">':"";
+  var faixaBase='bottom:0;background:'+(m==="rabisco"?"rgba(244,241,234,.94)":"rgba(18,20,24,.94)")+';color:'+(m==="rabisco"?"#1c1a17":"#f4f3ef");
+  var faixaTopo='top:0;background:'+(m==="rabisco"?"rgba(244,241,234,.94)":"rgba(18,20,24,.94)")+';color:'+(m==="rabisco"?"#1c1a17":"#f4f3ef");
+  var pos=d.posicao==="topo"?faixaTopo:d.posicao==="centro"
+    ?'top:50%;transform:translateY(-50%);background:'+(m==="rabisco"?"rgba(244,241,234,.92)":"rgba(18,20,24,.88)")+';color:'+(m==="rabisco"?"#1c1a17":"#f4f3ef")
+    :faixaBase;
+  var corpo="";
+  if(d.layout==="tipografico"||d.layout==="texto-traco"){
+    corpo='<div class="faixa" style="top:50%;transform:translateY(-50%);color:'+(m==="rabisco"?"#1c1a17":"#f4f3ef")+'">'+titulo+'</div>';
+  }else if(d.layout==="respiro"){
+    corpo='<div style="position:absolute;inset:9% 16% 30%;border-radius:12px;overflow:hidden">'+foto.replace('class="foto"','style="width:100%;height:100%;object-fit:cover"')+'</div>'
+      +'<div class="faixa" style="bottom:6%">'+titulo+'</div>';
+  }else if(d.layout==="papel-traco"){
+    corpo='<div style="position:absolute;inset:0 0 27%;overflow:hidden">'+foto+'</div>'
+      +'<div class="faixa" style="bottom:4%">'+titulo+'</div>';
+  }else if(d.layout==="dashboard"){
+    corpo=foto+'<div class="faixa" style="'+pos+';margin:0 6%;border-radius:16px;border:1px solid '+cor+'">'+titulo+'</div>';
+  }else{ // capa-tipografico, faixa-solida, macro-papel
+    corpo=foto+'<div class="faixa" style="'+pos+'">'+titulo+'</div>';
+  }
+  return '<div class="design-previa" id="designPrevia">'+corpo+assina+'</div>'
+    +(c.arquivos&&c.arquivos.length>1?'<p class="detalhe">Prévia da capa · '+(c.arquivos.length)+' telas, as internas ficam como estão</p>':"");
+}
+function retratoEdicao(){
+  return JSON.stringify({e:estado.editor,d:estado.design,c:estado.escolha,l:estado.legenda||"",
+    f:estado.frasesEd||[],t:estado.tituloEd||""});
+}
+function marcaMockBase(){estado._mockBase=retratoEdicao();estado._mockKey=""}
+function sujo(){return !!estado.editor&&estado._mockBase!==undefined&&estado._mockBase!==""
+  &&retratoEdicao()!==estado._mockBase}
+function mockSujo(){return sujo()}
+function iniciaEditor(c){
+  estado.tituloEd=c.titulo||"";estado.frasesEd=(c.frases||[]).slice(0,3);estado.telaSel=0;
+  estado.estruturada=!!(c.telas&&c.telas.length);
+  if(c.telas&&c.telas.length){estado.editor=JSON.parse(JSON.stringify(c.telas));
+    estado.editor.forEach(function(t,i){
+      if(t.chamada===undefined)t.chamada=i===0?(estado.escolha.frase||c.frase||""):"";
+      ["selo","titulo","apoio","numero","ressalva","foto"].forEach(function(k){if(t[k]===undefined)t[k]=""});
+      if(t.sem_foto===undefined||!t.foto||t.layout==="tipografico")t.sem_foto=!t.foto||t.layout==="tipografico";
+      if(t.altura===undefined)t.altura=42;if(t.respiro===undefined)t.respiro=8;
+      if(t.zoom===undefined)t.zoom=100;if(t.foco_x===undefined)t.foco_x=50;
+      if(t.foco_y===undefined)t.foco_y=50;
+      if(!t.tamanho)t.tamanho=estado.design.tamanho||"M";
+      if(!t.posicao)t.posicao=estado.design.posicao||"base";
+      if(!t.layout)t.layout=t.sem_foto?(estado.marca==="rabisco"?"texto-traco":"tipografico"):estado.design.layout});
+    marcaMockBase();return}
+  var arqs=(c.arquivos||[]).filter(function(x){return!x.video});
+  estado.editor=(arqs.length?arqs:[{}]).map(function(x,i){
+    return{chamada:i===0?(estado.escolha.frase||c.frase||c.titulo||""):"",selo:"",
+      titulo:"",apoio:"",numero:"",ressalva:"",foto:x.nome||"",sem_foto:false,
+      altura:42,respiro:8,zoom:100,foco_x:50,foco_y:50,layout:estado.design.layout,
+      tamanho:estado.design.tamanho||"M",posicao:estado.design.posicao||"base"}});
+  marcaMockBase();
+}
+
+// Inteligência embarcada: regras locais leves conferem a peça ao abrir e
+// ao editar. Modelo local só entra quando ele pede texto novo.
+function normTxt(t){return String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim()}
+function temFraseEfeito(t){
+  var x=normTxt(t);
+  return /(^| )nao e .{2,40},? e /.test(x)||/e assim que/.test(x)
+    ||/no fim das contas/.test(x)||/nunca foi sobre/.test(x)
+    ||/o segredo (e|esta)/.test(x)||/descubra (como|o|a)/.test(x)
+    ||/transforme sua/.test(x)||/mais do que .{2,30}, e /.test(x)
+    ||/ciencia anda/.test(x);
+}
+function legendaLimpa(t){
+  var partes=String(t||"").split(/\n\s*\n/);
+  var primeira=partes[0].split(/(?<=[.!?])\s+/).filter(function(x){return x.trim()&&!temFraseEfeito(x)});
+  var limpa=primeira.slice(0,2).join(" ").trim();
+  if(limpa.length>180)limpa=limpa.slice(0,177).replace(/\s+\S*$/,"")+"…";
+  return [limpa].concat(partes.slice(1)).filter(Boolean).join("\n\n");
+}
+function palavrasChave(t){
+  var fora="para com sem uma um dos das que nao mais muito tambem depois antes sobre entre isso essa esse esta este voce seu sua";
+  return normTxt(t).split(" ").filter(function(w){return w.length>3&&fora.indexOf(w)<0});
+}
+function analisarPeca(c){
+  var achados=[],leg=String(estado.legenda||"").trim();
+  if(!leg)achados.push({id:"legenda-falta",texto:"Falta a legenda.",acao:"legenda-sugerir",rotulo:"Sugerir legenda"});
+  else if(leg.length>240||leg.split("\n")[0].length>180)
+    achados.push({id:"legenda-longa",texto:"Legenda longa pra fechar o sentimento.",acao:"legenda-limpar",rotulo:"Encurtar"});
+  if(temFraseEfeito(leg))achados.push({id:"legenda-efeito",texto:"Legenda com frase de efeito estilo IA.",acao:"legenda-limpar",rotulo:"Limpar"});
+  var frases=(estado.frasesEd||[]).filter(function(f){return String(f||"").trim()});
+  if(frases.length!==3)achados.push({id:"frases",texto:"A peça precisa de 3 frases pra escolher.",acao:"frases-sugerir",rotulo:"Sugerir frases"});
+  if(new Set(frases.map(normTxt)).size!==frases.length)
+    achados.push({id:"frases-repetidas",texto:"Tem frase repetida entre as 3 opções.",acao:"frases-sugerir",rotulo:"Trocar"});
+  if(frases.some(temFraseEfeito))
+    achados.push({id:"frase-efeito",texto:"Uma das frases soa como frase de efeito.",acao:"frases-sugerir",rotulo:"Sugerir outras"});
+  if(c.gates&&c.gates.anatomia===false)
+    achados.push({id:"anatomia",texto:"Anatomia não conferida: mãos e dedos quadro a quadro, dedo deformado reprova.",acao:"anatomia-produzir",rotulo:"Pedir conferência"});
+  var combo=normTxt(c.combo||"");
+  var repetido=combo&&(estado.criacoes||[]).some(function(x){return x.id!==c.id&&normTxt(x.combo||"")===combo});
+  if(repetido)achados.push({id:"combo",texto:"Combo visual igual ao de outra peça.",acao:"combo-variar",rotulo:"Variar visual"});
+  if(!estado.estruturada&&!(c.arquivos||[]).some(function(a){return a.video}))
+    achados.push({id:"sem-telas",texto:"Peça sem telas editáveis: o arquivo é a fonte única aqui.",acao:"telas-produzir",rotulo:"Pedir telas editáveis"});
+  var contexto=palavrasChave([c.titulo].concat((estado.editor||[]).map(function(t){
+    return [t.chamada,t.titulo,t.apoio,t.foto].join(" ")})).join(" "));
+  var escolhida=estado.escolha.frase||"";
+  if(escolhida&&palavrasChave(escolhida).length&&!palavrasChave(escolhida).some(function(w){return contexto.indexOf(w)>=0}))
+    achados.push({id:"frase-foto",texto:"A frase escolhida pode não conversar com a imagem.",acao:"frases-sugerir",rotulo:"Sugerir frases"});
+  (estado.editor||[]).forEach(function(t,i){
+    var lay=t.layout||estado.design.layout;
+    var peso=String(t.chamada||"").length*(t.tamanho==="G"?1.35:t.tamanho==="P"?.8:1)
+      +String(t.titulo||"").length+String(t.apoio||"").length*.55
+      +String(t.numero||"").length*1.4+String(t.ressalva||"").length*.4;
+    if(peso>(t.altura||42)*7||String(t.selo||"").length>38)
+      achados.push({id:"sobreposicao-"+i,tela:i,texto:"Tela "+(i+1)+": texto apertado, risco de sobrepor.",acao:"sobreposicao",rotulo:"Ajustar respiro"});
+    if(t.foto&&!t.sem_foto&&["macro-papel","faixa-solida","dashboard"].indexOf(lay)>=0&&(t.altura||42)<38)
+      achados.push({id:"leitura-"+i,tela:i,texto:"Tela "+(i+1)+": texto pode ficar ilegível sobre a foto.",acao:"leitura",rotulo:"Faixa legível"});
+    if((!t.foto&&!t.sem_foto)||(t.foto&&t.sem_foto)||((lay==="tipografico"||lay==="texto-traco")&&t.foto&&!t.sem_foto))
+      achados.push({id:"opcao-"+i,tela:i,texto:"Tela "+(i+1)+": tem opção de foto que não muda nada aqui.",acao:"opcao-foto",rotulo:"Corrigir"});
+    if(temFraseEfeito(t.chamada))
+      achados.push({id:"efeito-tela-"+i,tela:i,texto:"Tela "+(i+1)+": frase com cara de frase de efeito.",acao:"frases-sugerir",rotulo:"Sugerir frases"});
+  });
+  if(estado.escolha.formato&&c.formato&&estado.escolha.formato!==c.formato&&estado.formatoPedido!==estado.escolha.formato)
+    achados.push({id:"formato",texto:"Formato trocado pede produção nova.",acao:"formato-produzir",rotulo:"Registrar produção"});
+  return achados.slice(0,6);
+}
+function inteligenciaHtml(c){
+  var achados=analisarPeca(c);
+  return '<div class="inteligencia" id="inteligencia"><h3>Conferência do app</h3>'
+    +(achados.length?achados.map(function(a){
+      return '<div class="achado"><span>'+esc(a.texto)+'</span><button onclick="corrigeInteligencia(\''
+        +a.acao+"',"+(a.tela==null?"null":a.tela)+')">'+esc(a.rotulo)+'</button></div>'}).join("")
+      :'<p class="ok">Nada travando: legenda, frases, leitura, anatomia e variação conferidos. Palco, mockup e miniaturas usam a mesma renderização.</p>')
+    +sugestoesHtml(["frases","legenda"])+'</div>';
+}
+function atualizaInteligencia(){
+  var el=document.getElementById("inteligencia");if(!el)return;
+  var c=estado.criacoes.filter(function(x){return x.id===estado.sel})[0];
+  if(c)el.outerHTML=inteligenciaHtml(c);
+  atualizaSujo();
+}
+function corrigeInteligencia(acao,tela){
+  var c=estado.criacoes.filter(function(x){return x.id===estado.sel})[0];if(!c)return;
+  if(tela!=null)estado.telaSel=tela;
+  var t=telaAtual();
+  if(acao==="legenda-limpar"){estado.legenda=legendaLimpa(estado.legenda);render();return}
+  if(acao==="legenda-sugerir"){estado.ferramenta="legenda";render();pedirSugestoes("legenda");return}
+  if(acao==="frases-sugerir"){estado.ferramenta="legenda";render();pedirSugestoes("frases");return}
+  if(acao==="sobreposicao"&&t){t.altura=Math.max(t.altura||42,70);t.tamanho=t.tamanho==="G"?"M":t.tamanho;t.respiro=Math.max(t.respiro||8,8);if(String(t.selo||"").length>38)t.selo=String(t.selo).split(" ").reduce(function(a,w){return (a+" "+w).trim().length<=34?(a+" "+w).trim():a},"");render();return}
+  if(acao==="leitura"&&t){t.layout=estado.marca==="rabisco"?"papel-traco":"faixa-solida";t.altura=Math.max(t.altura||42,44);t.posicao="base";render();return}
+  if(acao==="opcao-foto"&&t){
+    if(!t.foto){t.sem_foto=true;t.layout=estado.marca==="rabisco"?"texto-traco":"tipografico"}
+    else if(t.layout==="tipografico"||t.layout==="texto-traco")t.sem_foto=true;
+    else t.sem_foto=false;
+    render();return}
+  if(acao==="combo-variar"){
+    var layouts=LAYOUTS[estado.marca].map(function(x){return x[0]});
+    var atual=t?t.layout:estado.design.layout;
+    var novo=layouts[(layouts.indexOf(atual)+1)%layouts.length];
+    estado.design.layout=novo;if(t){t.layout=novo;t.sem_foto=(novo==="tipografico"||novo==="texto-traco")}
+    aviso("Visual variado pra "+novo+". Aplique a edição pra gravar.");render();return}
+  if(acao==="anatomia-produzir"){
+    decisao("produzir",{tipo:"anatomia",ia:estado.ia,pedido:"Conferir a anatomia desta peça quadro a quadro em vídeo e foto a foto: mãos e dedos naturais. Dedo deformado, fundido ou a mais reprova a peça: refazer a cena ou trocar a foto, manter textos, legenda curta e as 3 frases, e só registrar pronta com o gate de anatomia verdadeiro."},true)
+    .then(function(){atualiza();aviso("Conferência de anatomia registrada pra "+iaNome(estado.ia)+".")})
+    .catch(function(){aviso("Não consegui registrar agora.")});return}
+  if(acao==="formato-produzir"){pedeProducaoFormato();return}
+  if(acao==="telas-produzir"){
+    decisao("produzir",{tipo:"telas-editaveis",ia:estado.ia,pedido:"Registrar esta peça com telas estruturadas editáveis, mantendo imagem, textos, legenda curta e 3 frases. Nenhum texto sobrepõe outro texto, selo, assinatura ou contador. Anatomia conferida quadro a quadro em vídeo e foto a foto: mãos e dedos naturais, dedo deformado, fundido ou a mais reprova a peça antes de ficar pronta."},true)
+    .then(function(){atualiza();aviso("Pedido de telas editáveis registrado pra "+iaNome(estado.ia)+".")})
+    .catch(function(){aviso("Não consegui registrar agora.")});return}
+}
+function sugestoesHtml(tipos){
+  var html="";
+  (tipos||["tema","frases","legenda"]).forEach(function(tipo){
+    var lista=estado.sugestoes[tipo]||[];
+    if(estado.sugerindo===tipo)html+='<p class="ok" style="margin-top:10px">IA local escrevendo sugestões…</p>';
+    if(lista.length)html+='<div class="sugestoes">'+lista.map(function(s,i){
+      return '<button onclick="usaSugestao(\''+tipo+"',"+i+')">'+esc(s)+'</button>'}).join("")+"</div>";
+  });
+  return html;
+}
+function sugestoesLocais(tipo){
+  var c=estado.criacoes.filter(function(x){return x.id===estado.sel})[0]||{};
+  var titulo=estado.tituloEd||c.titulo||"esta peça";
+  if(tipo==="tema"){
+    var usados=(estado.historico||[]).map(function(h){return normTxt(h.titulo+" "+h.combo)})
+      .concat((estado.criacoes||[]).filter(function(x){return x.estado==="publicada"})
+        .map(function(x){return normTxt(x.titulo+" "+(x.legenda||""))}))
+      .join(" ");
+    var feed=estado.feed&&estado.feed[estado.marca];
+    if(feed&&feed.media)usados+=" "+normTxt(feed.media.map(function(p){return p.caption||""}).join(" "));
+    var livres=TEMAS[estado.marca].filter(function(t){return usados.indexOf(normTxt(t))<0});
+    return (livres.length?livres:TEMAS[estado.marca]).slice(0,3);
+  }
+  if(tipo==="legenda")return estado.marca==="rabisco"
+    ?["ficou um silêncio bom depois.","voltei mais devagar.","nem tudo precisou de resposta."]
+    :["O número é pequeno. A ressalva fica na peça. 🤍","Ganho medido, sem promessa maior que o estudo. 🤍","Vale pelo cuidado: número, fonte e limite. 🤍"];
+  return estado.marca==="rabisco"
+    ?["tem silêncio que só a estrada entende.","voltei mais devagar do que fui.","a noite me deixou pensar até o fim."]
+    :[titulo+".","O achado vem com a ressalva junto.","Número pequeno, leitura honesta."];
+}
+function pedirSugestoes(tipo){
+  estado.sugerindo=tipo;
+  if(tipo==="tema")render();else atualizaInteligencia();
+  var c=estado.criacoes.filter(function(x){return x.id===estado.sel})[0]||{};
+  var contexto=[estado.tituloEd||c.titulo||"",estado.legenda||""]
+    .concat(estado.frasesEd||[])
+    .concat((estado.editor||[]).map(function(t){return [t.chamada,t.titulo,t.apoio,t.numero,t.ressalva].join(" ")}))
+    .concat((estado.historico||[]).slice(0,5).map(function(h){return h.combo||h.titulo}))
+    .join("\n").slice(0,3000);
+  fetch("/api/painel/sugerir",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({marca:estado.marca,tipo:tipo,contexto:contexto})})
+  .then(function(r){return r.json().then(function(j){if(!r.ok||j.ok===false)throw new Error(j.erro||"recusou");return j})})
+  .then(function(j){estado.sugestoes[tipo]=(j.sugestoes||[]).slice(0,3)})
+  .catch(function(){estado.sugestoes[tipo]=sugestoesLocais(tipo)})
+  .then(function(){estado.sugerindo="";
+    if(tipo==="tema"){render();return}
+    atualizaInteligencia();
+    var p=document.querySelector(".painel-ferr");if(p&&estado.ferramenta==="legenda")render()});
+}
+function usaSugestao(tipo,i){
+  var s=(estado.sugestoes[tipo]||[])[i];if(!s)return;
+  if(tipo==="tema")estado.tema=s;
+  if(tipo==="legenda")estado.legenda=s;
+  if(tipo==="frases"){
+    var lista=estado.sugestoes.frases||[];
+    if(lista.length>=3){estado.frasesEd=lista.slice(0,3);estado.escolha.frase=lista[0]}
+    else{var vazio=estado.frasesEd.findIndex(function(f){return !String(f||"").trim()});
+      estado.frasesEd[vazio>=0?vazio:0]=s;estado.escolha.frase=s}
+  }
+  estado.sugestoes[tipo]=[];render();
+}
+// Uma fonte só: palco, mockup e miniaturas usam esta renderização final.
+function chaveRender(i){
+  return [estado.marca,estado.sel,i,estado.editor?estado.editor.length:0,
+    JSON.stringify(estado.editor&&estado.editor[i]),estado.design.destaque,
+    estado.design.assinatura].join("|");
+}
+function arquivoTela(i){
+  var c=estado.criacoes.filter(function(x){return x.id===estado.sel})[0];
+  var arqs=c?(c.arquivos||[]).filter(function(x){return!x.video}):[];
+  return arqs[i]||arqs[0]||null;
+}
+function fonteRender(i){
+  var a=arquivoTela(i);
+  if(!estado.estruturada)return a?a.url:"";
+  estado._renders=estado._renders||{};
+  return estado._renders[chaveRender(i)]||(a?a.url:"");
+}
+function imgRender(i,classe,id){
+  return '<img '+(id?'id="'+id+'" ':"")+'class="'+classe+'" data-render-index="'+i
+    +'" src="'+esc(fonteRender(i))+'" alt="">';
+}
+function sincronizaRenders(){
+  if(!estado.editor)return;
+  estado._renders=estado._renders||{};estado._renderPromises=estado._renderPromises||{};
+  estado.editor.forEach(function(t,i){
+    var chave=chaveRender(i);
+    function aplica(src){
+      document.querySelectorAll('[data-render-index="'+i+'"]').forEach(function(img){
+        if(img.getAttribute("src")!==src)img.src=src;
+      });
+    }
+    if(!estado.estruturada){var a=arquivoTela(i);if(a)aplica(a.url);return}
+    if(estado._renders[chave]){aplica(estado._renders[chave]);return}
+    if(estado._renderPromises[chave])return;
+    estado._renderPromises[chave]=renderizaTelaEditor(t,i,estado.editor.length)
+      .then(function(b64){
+        var src="data:image/jpeg;base64,"+b64;
+        estado._renders[chave]=src;
+        var chaves=Object.keys(estado._renders);
+        if(chaves.length>36)delete estado._renders[chaves[0]];
+        aplica(src);
+      }).catch(function(){var a=arquivoTela(i);if(a)aplica(a.url)})
+      .then(function(){delete estado._renderPromises[chave]});
+  });
+}
+function telaAtual(){return estado.editor&&estado.editor[estado.telaSel]}
+function editaCampo(campo,valor){var t=telaAtual();if(!t)return;t[campo]=valor;atualizaPalco();atualizaInteligencia()}
+function limpaGhost(el){if(el.classList.contains("ghost")){el.textContent="";el.classList.remove("ghost")}}
+function editaInline(el){var t=telaAtual();if(!t)return;var campo=el.getAttribute("data-campo");
+  t[campo]=el.innerText.replace(/\n+$/,"");
+  var f=document.querySelector('[data-painel="'+campo+'"]');if(f)f.value=t[campo];
+  sincronizaRenders();atualizaInteligencia()}
+function atualizaPalco(){sincronizaRenders();atualizaSujo()}
+function abreFerramenta(f){estado.ferramenta=f;render()}
+function arrastaInicio(ev,i){estado.arrastando=i;ev.dataTransfer.effectAllowed="move"}
+function arrastaSolta(ev,i){ev.preventDefault();var de=estado.arrastando;estado.arrastando=null;
+  if(de==null||de===i||!estado.editor)return;
+  var t=estado.editor.splice(de,1)[0];estado.editor.splice(i,0,t);estado.telaSel=i;render()}
+function moveTela(d){var i=estado.telaSel,j=i+d;
+  if(!estado.editor||j<0||j>=estado.editor.length)return;
+  var t=estado.editor[i];estado.editor[i]=estado.editor[j];estado.editor[j]=t;estado.telaSel=j;render()}
+function editaFrase(i,valor){
+  if(estado.escolha.frase===estado.frasesEd[i])estado.escolha.frase=valor;
+  estado.frasesEd[i]=valor;atualizaMock();atualizaInteligencia()}
+function editaNum(campo,valor,rotulo){var t=telaAtual();if(!t)return;t[campo]=Number(valor);
+  var r=document.getElementById(rotulo);if(r)r.textContent=valor+"%";atualizaPalco();atualizaInteligencia()}
+function atualizaPreviaEditor(){sincronizaRenders();atualizaInteligencia()}
+function ajustaMockFoto(img){
+  if(img&&img.parentElement)img.parentElement.style.aspectRatio="4/5";
+  sincronizaRenders();
+}
+function atualizaMockFoto(){sincronizaRenders()}
+function escolheTela(i){estado.telaSel=i;render()}
+function novaTela(){if(!estado.editor||estado.editor.length>=10)return;
+  estado.editor.push({chamada:"",selo:"",titulo:"",apoio:"",numero:"",ressalva:"",foto:"",sem_foto:true,
+    altura:60,respiro:8,zoom:100,foco_x:50,foco_y:50,tamanho:"M",posicao:"centro",
+    layout:estado.marca==="rabisco"?"texto-traco":"tipografico"});
+  estado.telaSel=estado.editor.length-1;render()}
+function removeTela(){if(!estado.editor||estado.editor.length<2)return;
+  estado.editor.splice(estado.telaSel,1);estado.telaSel=0;render()}
+function escolheFoto(nome){var t=telaAtual();if(!t)return;t.foto=nome;t.sem_foto=false;
+  if(t.layout==="tipografico"||t.layout==="texto-traco")
+    t.layout=estado.marca==="rabisco"?"papel-traco":"capa-tipografico";
+  render()}
+function semFoto(){var t=telaAtual();if(!t)return;t.sem_foto=true;
+  t.layout=estado.marca==="rabisco"?"texto-traco":"tipografico";render()}
+function escolheTelaOpt(campo,v){var t=telaAtual();if(!t)return;t[campo]=v;render()}
+function optTela(campo,pares){var t=telaAtual();if(!t)return"";
+  return '<div class="opt">'+pares.map(function(p){
+    return '<button class="'+(t[campo]===p[0]?"on":"")+'" onclick="escolheTelaOpt(\''+campo+'\',\''+p[0]+'\')">'+p[1]+'</button>'}).join("")+"</div>"}
+function desliza(campo,rotulo,min,max){
+  var t=telaAtual();if(!t)return"";
+  return '<label class="desliza"><span>'+rotulo+'</span><b id="val-'+campo+'">'+t[campo]+'%</b>'
+    +'<input type="range" min="'+min+'" max="'+max+'" value="'+t[campo]+'" aria-label="'+rotulo
+    +'" oninput="editaNum(\''+campo+'\',this.value,\'val-'+campo+'\')"></label>'}
+function editorPreviaInner(c,editavel){
+  var t=telaAtual();if(!t)return"";var m=estado.marca,cor=corDestaque();
+  var tam=t.tamanho==="P"?17:t.tamanho==="G"?27:22;
+  var lay=t.layout||estado.design.layout;
+  var semFotoLay=lay==="tipografico"||lay==="texto-traco";
+  var fotoEstilo='object-position:'+t.foco_x+'% '+t.foco_y+'%;transform:scale('+(t.zoom/100)+')';
+  var foto="";
+  if(!t.sem_foto&&t.foto&&!semFotoLay){
+    if(lay==="capa-tipografico"||lay==="papel-traco")
+      foto='<img class="foto-ed" src="/midia/'+esc(t.foto)+'" alt="" style="'+fotoEstilo
+        +';inset:auto;top:0;left:0;height:'+(100-t.altura)+'%">';
+    else if(lay==="respiro")
+      foto='<img class="foto-ed" src="/midia/'+esc(t.foto)+'" alt="" style="'+fotoEstilo
+        +';inset:auto;top:7%;left:17%;width:66%;height:'+Math.max(18,86-t.altura)+'%;border-radius:14px">';
+    else
+      foto='<img class="foto-ed" src="/midia/'+esc(t.foto)+'" alt="" style="'+fotoEstilo+'">';
+  }
+  var fundoCard=lay==="respiro"?"transparent"
+    :lay==="macro-papel"?"rgba(244,241,234,.82)"
+    :(m==="rabisco"?"rgba(244,241,234,.97)":"rgba(18,20,24,.97)");
+  var faixa='height:'+t.altura+'%;padding:'+t.respiro+'%;padding-bottom:calc('+t.respiro+'% + 52px);background:'
+    +fundoCard+';color:'+(m==="rabisco"?"#1c1a17":"#f4f3ef")+';'
+    +((lay==="capa-tipografico"||lay==="papel-traco"||lay==="respiro")?"bottom:0"
+      :t.posicao==="topo"?"top:0":t.posicao==="centro"?"top:50%;transform:translateY(-50%)":"bottom:0")
+    +(lay==="dashboard"?';left:6%;right:6%;border:2px solid '+cor+';border-radius:18px;margin-bottom:5%':"")
+    +(lay==="faixa-solida"?';border-top:6px solid '+cor:"");
+  function tx(campo,classe,estilo,dica){
+    var v=t[campo]||"";
+    if(!editavel||(!v&&campo!=="chamada"))return v?'<div class="'+classe+'" style="'+estilo+'">'+esc(v)+'</div>':"";
+    return '<div class="'+classe+(v?"":" ghost")+'" style="'+estilo+'" contenteditable="true"'
+      +' data-campo="'+campo+'" aria-label="'+dica+'" onfocus="limpaGhost(this)"'
+      +' oninput="editaInline(this)">'+esc(v||dica)+'</div>'}
+  var textos='<div class="regua" style="background:'+cor+(m==="rabisco"?';margin-left:auto;margin-right:auto':"")+'"></div>'
+    +tx("chamada","tit-ed",'font-size:'+(tam+6)+'px;line-height:1.15',"Toque e escreva a frase")
+    +tx("numero","num-ed",'color:'+cor+';font-size:'+(tam+14)+'px',"Número")
+    +tx("titulo","tit-ed",'font-size:'+tam+'px',"Título")
+    +tx("apoio","apoio-ed",'font-size:'+Math.max(12,tam-7)+'px',"Apoio")
+    +tx("ressalva","ress-ed","","Ressalva e fonte");
+  var assina=estado.design.assinatura!=="mostrar"?"":(m==="rabisco"
+    ?'<div class="assina"><img src="/midia/assinatura-victor.png" alt="assinatura"></div>'
+    :'<div class="assina" style="color:'+cor+'">@vivio.med</div>');
+  var selo=t.selo
+    ?'<span class="selo-ed" style="background:'+cor+'"'
+      +(editavel?' contenteditable="true" data-campo="selo" aria-label="Selo" oninput="editaInline(this)"':"")
+      +'>'+esc(t.selo)+'</span>':"";
+  return foto
+    +'<div class="card-ed" style="'+faixa+'">'+selo+textos+'</div>'
+    +'<span class="pag-ed">'+(estado.telaSel+1)+"/"+estado.editor.length+'</span>'+assina;
+}
+function alternaMockup(){estado.mockup=!estado.mockup;render()}
+function mockupHtml(c,a){
+  var M=MARCAS[estado.marca],m=estado.marca;
+  var arqs=(c.arquivos||[]).filter(function(x){return!x.video});
+  var total=estado.editor?estado.editor.length:arqs.length;
+  var atual=arqs[estado.telaSel]||arqs[0]||a;
+  var midia=(a&&a.video)
+    ?'<div class="mock-midia" style="aspect-ratio:9/16"><video src="'+esc(a.url)+'" controls playsinline></video></div>'
+    :'<div class="mock-midia" style="aspect-ratio:4/5">'+imgRender(estado.telaSel,"","mockFoto")+'</div>';
+  return '<details class="mock" open><summary>Mockup do Instagram · acompanha você</summary>'
+    +'<div class="mock-topo"><span class="mock-avatar">'+(m==="rabisco"?"R":"V")+'</span>'
+    +'<span><b>'+M.handle.replace("@","")+'</b><small>'+M.nome+'</small></span></div>'
+    +midia
+    +(total>1?'<div class="mock-nav">'+(estado.telaSel>0?'<button aria-label="Tela anterior" onclick="escolheTela(estado.telaSel-1)">‹</button>':"<span></span>")+' '
+      +'<span class="mock-dots" id="mockDots">'+Array.from({length:total},function(x,i){
+        return '<button class="'+(estado.telaSel===i?"on":"")+'" aria-label="Ir pra tela '+(i+1)
+          +'" onclick="escolheTela('+i+')"></button>'}).join("")+'</span>'
+      +''+(estado.telaSel<total-1?'<button aria-label="Próxima tela" onclick="escolheTela(estado.telaSel+1)">›</button>':"<span></span>")+' </div>':"")
+    +'<div class="mock-acoes" aria-hidden="true">'
+    +'<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.5-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.5-9 9-9 9z"/></svg>'
+    +'<svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5z"/></svg>'
+    +'<svg viewBox="0 0 24 24"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>'
+    +'<svg class="salvar" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg></div>'
+    +'<p class="mock-legenda"><b>'+M.handle.replace("@","")+'</b><span id="mockLegenda">'
+    +esc(estado.legenda||"")+'</span></p>'
+    +'<p class="mock-nota">Foto e legenda são as que publicam. A moldura do Instagram é aproximação.</p></details>';
+}
+function atualizaMock(){
+  var l=document.getElementById("mockLegenda");if(l)l.textContent=estado.legenda||"";
+  atualizaMockFoto();
+}
+var FERRAMENTAS=[
+ ["texto","Texto",'<path d="M5 6h14M12 6v13M9 19h6"/>'],
+ ["foto","Foto",'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m4 18 5-5 3 3 3-3 5 5"/>'],
+ ["layout","Layout",'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 14h18M14 14v7"/>'],
+ ["cor","Cor",'<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none"/>'],
+ ["assinatura","Assinatura",'<path d="M3 17c4-9 6-12 7-12 2 0-1 9 1 9 3 0 5-6 10-6"/>'],
+ ["legenda","Legenda",'<path d="M4 6h16M4 11h16M4 16h9"/>']];
+function painelLegendaHtml(c){
+  return '<div class="rot">Título da peça</div><input class="campo" value="'+esc(estado.tituloEd)
+      +'" oninput="estado.tituloEd=this.value" aria-label="Título da peça">'
+    +'<div class="rot">As 3 frases</div>'
+    +[0,1,2].map(function(i){
+        var f=estado.frasesEd[i]||"";
+        return '<div style="display:flex;gap:8px;align-items:center">'
+        +'<button class="secundario" style="flex:none;margin:6px 0 0;padding:10px 14px'
+        +(estado.escolha.frase&&estado.escolha.frase===f?';border-color:var(--acc);font-weight:900':"")
+        +'" onclick="escolheFrase('+i+')">'+(estado.escolha.frase===f?"✓ ":"")+(i+1)+'</button>'
+        +'<input class="campo" placeholder="Frase '+(i+1)+'" value="'+esc(f)
+        +'" oninput="editaFrase('+i+',this.value)" aria-label="Frase '+(i+1)+'"></div>'}).join("")
+    +'<div class="rot">Legenda</div>'
+    +(String(estado.legenda||"").trim()?""
+      :'<p class="aviso sem-leg" style="margin:0 0 8px">Falta a legenda.</p>')
+    +'<textarea id="legenda" class="campo" rows="5" placeholder="Legenda da peça, sempre"'
+    +' oninput="estado.legenda=this.value;atualizaMock();atualizaInteligencia()">'+esc(estado.legenda)+'</textarea>'
+    +'<div class="acoes-fecho"><button class="secundario" onclick="pedirSugestoes(\'frases\')">Sugerir frases</button>'
+    +'<button class="secundario" onclick="pedirSugestoes(\'legenda\')">Sugerir legenda</button></div>';
+}
+function painelFerramentaHtml(c){
+  var t=telaAtual(),m=estado.marca,f=estado.ferramenta;
+  if(f==="legenda")return painelLegendaHtml(c);
+  if(!t)return"";
+  if(f==="foto"){
+    var alternativas={};
+    (estado.editor||[]).forEach(function(x){if(x.foto)alternativas[x.foto]={nome:x.foto}});
+    (estado.pecas||[]).forEach(function(x){
+      if(x&&x.nome&&!x.video&&!/viviomed-.*-\d+\.jpg$/.test(x.nome))alternativas[x.nome]=x});
+    var fotos=Object.keys(alternativas).slice(0,12).map(function(nome){
+      return '<button class="'+(!t.sem_foto&&t.foto===nome?"on":"")+'" aria-label="Usar foto '+esc(nome)
+        +'" onclick="escolheFoto(\''+esc(nome)+'\')"><img src="/midia/'+esc(nome)+'" alt="" loading="lazy"></button>'}).join("");
+    return '<div class="rot">Foto da tela '+(estado.telaSel+1)+'</div>'
+      +'<div class="fotos-ed">'+fotos
+      +'<button class="semfoto'+(t.sem_foto?" on":"")+'" onclick="semFoto()">Sem foto · tipográfico</button></div>'
+      +(!t.sem_foto&&t.foto
+        ?desliza("zoom","Zoom da foto",100,200)
+         +desliza("foco_x","Foco horizontal",0,100)
+         +desliza("foco_y","Foco vertical",0,100):"")
+      +'<div class="acoes-fecho"><button class="secundario" onclick="pedeFotoNova()">Foto nova gerada · pede produção</button></div>';
+  }
+  if(f==="layout"){
+    var layAtual=t.layout||estado.design.layout;
+    var posicaoMuda=["capa-tipografico","papel-traco","respiro"].indexOf(layAtual)<0;
+    return '<div class="rot">Layout da tela '+(estado.telaSel+1)+'</div>'
+      +'<div class="opt">'+LAYOUTS[m].map(function(p){
+          return '<button class="'+(layAtual===p[0]?"on":"")+'" onclick="escolheDesign(\'layout\',\''+p[0]+'\')">'+p[1]+'</button>'}).join("")+"</div>"
+      +desliza("altura","Altura do card de texto",25,85)
+      +desliza("respiro","Respiro interno",4,14)
+      +(posicaoMuda?'<div class="rot">Texto no card</div>'
+        +optTela("posicao",[["topo","No topo"],["centro","No centro"],["base","Na base"]]):"")
+      +'<div class="rot">Tamanho do texto</div>'+optTela("tamanho",[["P","Pequeno"],["M","Médio"],["G","Grande"]])
+      +(estado.editor.length>1
+        ?'<div class="rot">Ordem das telas</div><div class="opt">'
+         +(estado.telaSel>0?'<button onclick="moveTela(-1)">◀ Mover pra trás</button>':"")
+         +(estado.telaSel<estado.editor.length-1?'<button onclick="moveTela(1)">Mover pra frente ▶</button>':"")
+         +'<button onclick="removeTela()">Remover esta tela</button>'
+         +'</div><p class="design-nota">Arrastar na tira também reordena.</p>':"");
+  }
+  if(f==="cor"){
+    return '<div class="rot">Cor de destaque</div>'+optDesign("destaque",DESTAQUES[m]);
+  }
+  if(f==="assinatura"){
+    return '<div class="rot">Assinatura na peça</div>'
+      +optDesign("assinatura",[["mostrar",m==="rabisco"?"Assinatura real":"@vivio.med"],["ocultar","Sem assinatura"]])
+      +'<p class="design-nota">'+(m==="rabisco"
+        ?"Sua assinatura real, do arquivo de referência."
+        :"@vivio.med no canto, na cor de destaque.")+'</p>';
+  }
+  function campo(nome,rotulo,area){
+    if(nome!=="chamada"&&!String(t[nome]||"").trim()
+       &&estado.campoNovo!==estado.telaSel+":"+nome)
+      return '<button class="secundario" style="margin:8px 8px 0 0" onclick="estado.campoNovo='
+        +"'"+estado.telaSel+":"+nome+"'"+';render()">+ '+rotulo+'</button>';
+    return '<div class="rot">'+rotulo+'</div>'
+      +(area?'<textarea class="campo" data-painel="'+nome+'" rows="3" oninput="editaCampo(\''+nome+'\',this.value)" aria-label="'+rotulo+'">'+esc(t[nome]||"")+'</textarea>'
+            :'<input class="campo" data-painel="'+nome+'" value="'+esc(t[nome]||"")+'" oninput="editaCampo(\''+nome+'\',this.value)" aria-label="'+rotulo+'">')}
+  return '<div class="rot">Textos da tela '+(estado.telaSel+1)+'</div>'
+    +campo("chamada","Frase da tela",true)
+    +campo("selo","Selo")
+    +campo("titulo","Título")
+    +campo("apoio","Apoio",true)
+    +campo("numero","Número grande")
+    +campo("ressalva","Ressalva e fonte",true);
+}
+function overlayEditorHtml(){
+  var t=telaAtual();if(!t)return"";
+  var lay=t.layout||estado.design.layout;
+  var fixo=["capa-tipografico","papel-traco","respiro"].indexOf(lay)>=0;
+  var topo=fixo||t.posicao==="base"?(100-(t.altura||42)):t.posicao==="centro"?(100-(t.altura||42))/2:0;
+  function zona(campo,rotulo){
+    if(campo!=="chamada"&&!String(t[campo]||"").trim())return"";
+    return '<div contenteditable="true" data-campo="'+campo+'" aria-label="'+rotulo
+      +'" oninput="editaInline(this)">'+esc(t[campo]||rotulo)+'</div>';
+  }
+  return '<div class="editor-overlay" style="top:'+topo+'%;height:'+(t.altura||42)+'%">'
+    +zona("selo","Selo")+zona("chamada","Frase da tela")+zona("numero","Número")
+    +zona("titulo","Título")+zona("apoio","Apoio")+zona("ressalva","Ressalva")+'</div>';
+}
+function editorHtml(c){
+  var a=(c.arquivos||[])[0];
+  if(a&&a.video)return '<div class="edits"><p class="edits-dica">Vídeo muda com produção nova, no modelo abaixo. Legenda e frases, aqui.</p>'
+    +'<div class="painel-ferr">'+painelLegendaHtml(c)+'</div></div>';
+  if(!estado.editor)return"";
+  var tira=estado.editor.map(function(x,i){
+      return '<button class="mini'+(estado.telaSel===i?" on":"")+'" draggable="true"'
+        +' aria-label="Tela '+(i+1)+'" onclick="escolheTela('+i+')"'
+        +' ondragstart="arrastaInicio(event,'+i+')" ondragover="event.preventDefault()"'
+        +' ondrop="arrastaSolta(event,'+i+')">'
+        +imgRender(i,"render-mini")
+        +'<small>'+(i+1)+'</small><span>'+esc(x.chamada||x.titulo||"Tela "+(i+1))+'</span></button>'}).join("")
+    +(estado.editor.length<10?'<button class="mais" aria-label="Nova tela" onclick="novaTela()">+</button>':"");
+  var ferramentas=FERRAMENTAS.map(function(x){
+      return '<button class="'+(estado.ferramenta===x[0]?"on":"")+'" aria-pressed="'+(estado.ferramenta===x[0])
+        +'" onclick="abreFerramenta(\''+x[0]+'\')"><svg viewBox="0 0 24 24">'+x[2]+'</svg>'+x[1]+'</button>'}).join("");
+  return '<div class="edits">'
+    +'<p class="edits-dica">Toque num texto pra editar. Palco, mockup e miniaturas mostram a mesma tela final.</p>'
+    +'<div class="edits-palco"><div class="editor-previa" id="editsPalco">'
+    +imgRender(estado.telaSel,"render-exato")+overlayEditorHtml()+'</div></div>'
+    +'<div class="tira" aria-label="Telas da peça">'+tira+'</div>'
+    +'<div class="ferramentas">'+ferramentas+'</div>'
+    +'<div class="painel-ferr">'+painelFerramentaHtml(c)+'</div>'
+    +'<div class="edits-acoes"><button class="go" onclick="aplicaEditor()">Aplicar edição</button>'
+    +(c.arquivos_originais||c.arquivo_original
+      ?'<button class="secundario" onclick="voltaOriginal()">Voltar ao original</button>':"")
+    +'</div></div>';
+}
+function pedeFotoNova(){
+  var c=estado.criacoes.filter(function(x){return x.id===estado.sel})[0];if(!c)return;
+  var pedido="Gerar foto nova pra tela "+(estado.telaSel+1)+" da peça \""+c.titulo
+    +"\", dentro da identidade da marca e dos gates de imagem. Nenhum texto sobrepõe outro texto, selo, assinatura ou contador: conferir as caixas e ajustar respiro ou tamanho antes de gravar. Anatomia conferida quadro a quadro em vídeo e foto a foto: mãos e dedos naturais, dedo deformado, fundido ou a mais reprova a peça antes de ficar pronta. Manter textos, legenda curta e as 3 frases. Ao fechar, registrar a peça pronta no acompanhador com telas editáveis.";
+  decisao("produzir",{tipo:"foto-nova",pedido:pedido,ia:estado.ia},true)
+  .then(function(){estado._assinaturaPainel=null;atualiza();
+    setTimeout(function(){aviso("Foto nova registrada como produção pra "+iaNome(estado.ia)
+      +". A peça atual segue intacta até a nova chegar.")},400);})
+  .catch(function(){aviso("Não consegui registrar a foto nova agora.")});
+}
+async function renderizaTelaEditor(t,indice,total){
+  var m=estado.marca,cor=corDestaque(),W=1080,H=1350;
+  var cv=document.createElement("canvas");cv.width=W;cv.height=H;
+  var ctx=cv.getContext("2d");
+  var fundo=m==="rabisco"?"#f4f1ea":"#121418",tinta=m==="rabisco"?"#1c1a17":"#f4f3ef";
+  ctx.fillStyle=fundo;ctx.fillRect(0,0,W,H);
+  var lay=t.layout||estado.design.layout;
+  var altCard=H*t.altura/100;
+  var fixoBase=["capa-tipografico","papel-traco","respiro"].indexOf(lay)>=0;
+  var yCard=fixoBase?H-altCard
+    :t.posicao==="topo"?0:t.posicao==="centro"?(H-altCard)/2:H-altCard;
+  if(!t.sem_foto&&t.foto&&lay!=="tipografico"&&lay!=="texto-traco"){
+    var img=await carregaImg("/midia/"+t.foto);
+    var fx=0,fy=0,fw=W,fh=H;
+    if(lay==="capa-tipografico"||lay==="papel-traco")fh=H-altCard;
+    if(lay==="respiro"){fx=W*.17;fy=H*.07;fw=W*.66;fh=H*Math.max(18,86-t.altura)/100}
+    var esc2=Math.max(fw/img.width,fh/img.height)*(t.zoom/100);
+    var dw=img.width*esc2,dh=img.height*esc2;
+    ctx.save();ctx.beginPath();ctx.rect(fx,fy,fw,fh);ctx.clip();
+    ctx.drawImage(img,fx+(fw-dw)*t.foco_x/100,fy+(fh-dh)*t.foco_y/100,dw,dh);
+    ctx.restore();
+  }
+  var xCard=lay==="dashboard"?W*.06:0,largCard=lay==="dashboard"?W*.88:W;
+  if(lay!=="respiro"){
+    ctx.fillStyle=lay==="macro-papel"?"rgba(244,241,234,.82)"
+      :(m==="rabisco"?"rgba(244,241,234,.97)":"rgba(18,20,24,.97)");
+    if(lay==="dashboard"){ctx.beginPath();ctx.roundRect(xCard,yCard,largCard,altCard,36);ctx.fill();
+      ctx.strokeStyle=cor;ctx.lineWidth=5;ctx.stroke();}
+    else ctx.fillRect(xCard,yCard,largCard,altCard);
+    if(lay==="faixa-solida"){ctx.fillStyle=cor;ctx.fillRect(0,yCard,W,14)}
+  }
+  var pad=W*t.respiro/100,x=m==="rabisco"?W/2:xCard+pad,largura=largCard-2*pad;
+  var tam=t.tamanho==="P"?52:t.tamanho==="G"?84:66;
+  // Gate: nenhum texto sobrepoe outro texto, selo, assinatura ou contador.
+  // Mede as caixas antes de desenhar; se encostar no limite, encolhe a fonte.
+  var temSelo=!!String(t.selo||"").trim();
+  var limiteY=Math.min(yCard+altCard-24,estado.design.assinatura==="mostrar"?H-132:H-44);
+  var y0=yCard+pad*.7;
+  function blocosDe(esc){
+    var bs=[];
+    function add(texto,fonte,corTexto,altLinha){
+      if(!String(texto||"").trim())return;
+      ctx.font=fonte;bs.push({linhas:quebraTexto(ctx,texto,largura),fonte:fonte,cor:corTexto,alt:altLinha});}
+    add(t.chamada,(m==="rabisco"?"italic 600 ":"700 ")+Math.round((tam+18)*esc)+"px Georgia, serif",tinta,(tam+18)*esc*1.15);
+    add(t.numero,"700 "+Math.round((tam+42)*esc)+"px Georgia, serif",cor,(tam+42)*esc*1.05);
+    add(t.titulo,(m==="rabisco"?"italic 600 ":"700 ")+Math.round(tam*esc)+"px Georgia, serif",tinta,tam*esc*1.18);
+    add(t.apoio,"400 "+Math.max(26,Math.round(Math.max(34,tam-20)*esc))+"px -apple-system, sans-serif",tinta,Math.max(34,tam-20)*esc*1.45);
+    add(t.ressalva,"400 "+Math.max(22,Math.round(30*esc))+"px -apple-system, sans-serif",m==="rabisco"?"#7a7264":"#9399a4",42*esc);
+    return bs;}
+  function alturaTotal(esc){
+    var h=(temSelo?56+30:0)+10+34;
+    blocosDe(esc).forEach(function(b){h+=b.linhas.length*b.alt+18*esc});
+    return h;}
+  var esc=1;
+  while(esc>.5&&y0+alturaTotal(esc)>limiteY)esc-=.05;
+  var y=y0;
+  ctx.textBaseline="top";
+  if(temSelo){
+    var seloTxt=String(t.selo).toUpperCase(),seloTam=28;
+    var seloMax=largura-(yCard<120?110:0);
+    ctx.font="900 "+seloTam+"px -apple-system, sans-serif";
+    while(seloTam>16&&ctx.measureText(seloTxt).width+52>seloMax){
+      seloTam-=2;ctx.font="900 "+seloTam+"px -apple-system, sans-serif";}
+    var seloW=Math.min(ctx.measureText(seloTxt).width+52,seloMax);
+    var seloX=m==="rabisco"?W/2-seloW/2:xCard+pad;
+    ctx.fillStyle=cor;ctx.beginPath();ctx.roundRect(seloX,y,seloW,56,28);ctx.fill();
+    ctx.fillStyle="#121418";ctx.textAlign=m==="rabisco"?"center":"left";
+    ctx.fillText(seloTxt,m==="rabisco"?W/2:seloX+26,y+14);
+    y+=56+30;}
+  ctx.fillStyle=cor;ctx.fillRect(m==="rabisco"?W/2-54:xCard+pad,y,108,10);y+=44;
+  ctx.textAlign=m==="rabisco"?"center":"left";
+  blocosDe(esc).forEach(function(b){
+    ctx.font=b.fonte;ctx.fillStyle=b.cor;
+    b.linhas.forEach(function(l){ctx.fillText(l,x,y);y+=b.alt});
+    y+=18*esc;});
+  ctx.font="800 34px -apple-system, sans-serif";ctx.fillStyle=tinta;ctx.textAlign="right";
+  ctx.fillText((indice+1)+"/"+total,W-54,44);
+  if(estado.design.assinatura==="mostrar"){
+    if(m==="rabisco"){
+      try{var ass=await carregaImg("/midia/assinatura-victor.png");
+        var aw=150,ah=aw*ass.height/ass.width;
+        ctx.drawImage(ass,W-aw-64,H-ah-42,aw,ah);}catch(e){}
+    }else{ctx.font="800 40px -apple-system, sans-serif";ctx.fillStyle=cor;
+      ctx.textAlign="right";ctx.fillText("@vivio.med",W-64,H-94);}
+  }
+  return cv.toDataURL("image/jpeg",.88).split(",")[1];
+}
+async function aplicaEditor(silencioso){
+  var c=estado.criacoes.filter(function(x){return x.id===estado.sel})[0];
+  if(!c||!estado.editor)return false;
+  if(!silencioso)aviso("Aplicando a edição em todas as telas…");
+  try{
+    var imagens=[];
+    for(var i=0;i<estado.editor.length;i++)
+      imagens.push(await renderizaTelaEditor(estado.editor[i],i,estado.editor.length));
+    var r=await fetch("/api/painel/editor",{method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({marca:estado.marca,id:c.id,imagens_base64:imagens,
+        telas:estado.editor,design:estado.design,titulo:estado.tituloEd,
+        legenda:estado.legenda,frases:estado.frasesEd})});
+    var j=await r.json();if(!r.ok||j.ok===false)throw new Error(j.erro||"recusou");
+    if(j.criacao){var i=estado.criacoes.indexOf(c);if(i>=0)estado.criacoes[i]=j.criacao;c=j.criacao}
+    marcaMockBase();estado._assinaturaPainel=null;atualiza();atualizaMockFoto();
+    if(!silencioso)setTimeout(function(){aviso("Edição aplicada em todas as telas, sem produção. O original ficou guardado: dá pra voltar quando quiser.")},450);
+    return true;
+  }catch(e){aviso("Não consegui aplicar a edição: "+esc(e.message||e));return false}
+}
+function carregaImg(src){return new Promise(function(res,rej){
+  var i=new Image();i.onload=function(){res(i)};i.onerror=rej;i.src=src})}
+function desenhaCobertura(ctx,img,x,y,w,h){
+  var esc2=Math.max(w/img.width,h/img.height),dw=img.width*esc2,dh=img.height*esc2;
+  ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();
+  ctx.drawImage(img,x+(w-dw)/2,y+(h-dh)/2,dw,dh);ctx.restore();}
+function quebraTexto(ctx,texto,largura){
+  var palavras=String(texto).split(/\s+/),linhas=[],atual="";
+  palavras.forEach(function(p){var t=atual?atual+" "+p:p;
+    if(ctx.measureText(t).width>largura&&atual){linhas.push(atual);atual=p}else atual=t});
+  if(atual)linhas.push(atual);return linhas;}
+function voltaOriginal(){
+  decisao("design_original",null,true).then(function(){estado._assinaturaPainel=null;atualiza();
+    setTimeout(function(){aviso("Capa voltou ao original.")},450);})
+  .catch(function(){aviso("Não consegui voltar ao original agora.")});
+}
+
+var ENTREVISTA={
+ viviomed:{
+  pesou:["A frase não conversa com a foto","O texto/legenda não fecha","A foto","O formato","O sentimento","A cor"],
+  lugar:{
+   "A frase não conversa com a foto":["Vocês propõem 3 frases pra eu escolher","Frase nasce da foto, não o contrário","Frase mais curta e direta"],
+   "O texto/legenda não fecha":["Legenda curta, só fecha o sentimento","Legenda com pergunta real no fim","Legenda com o número e a fonte","Legenda que manda pra alguém"],
+   "A foto":["Foto mais fechada no objeto","Pessoa de verdade, pele natural","Dashboard de indicadores","Foto mais clara, fundo limpo"],
+   "O texto":["Manchete mais direta","Número maior na capa","Menos texto na tela","Pergunta como manchete"],
+   "O formato":["Virar carrossel","Virar Reel","Virar cartão único","Virar texto"],
+   "O sentimento":["Mais curioso","Mais urgente","Mais calmo e científico","Mais humano"],
+   "A cor":["Mais lima, mais vida","Preto mais neutro","Foto carregando a cor","Menos contraste"]}},
+ rabisco:{
+  pesou:["A frase não conversa com a foto","O texto/legenda não fecha","O desenho","A frase","O formato","O sentimento","A cor"],
+  lugar:{
+   "A frase não conversa com a foto":["Vocês propõem 3 frases pra eu escolher","Frase nasce do desenho, não o contrário","Frase mais curta e direta"],
+   "O texto/legenda não fecha":["Legenda curta, só fecha o sentimento","Legenda sem repetir a frase","Legenda com uma imagem a mais","Quase sem legenda, um sussurro"],
+   "O desenho":["Traço mais solto, mais rabisco","Objeto menor, mais respiro","Desenho mais literal da frase","Mais papel aparecendo"],
+   "A frase":["Frase maior, mais presente","Frase menor, mais sussurro","Frase dentro do papel, tinta","Sem frase, só o traço"],
+   "O formato":["Virar Reel animado","Virar foto macro no papel","Ficar foto, outro enquadramento"],
+   "O sentimento":["Mais melancólico","Mais esperança","Mais silêncio","Mais leve, quase humor"],
+   "A cor":["Só preto no papel","Um ponto de cor","Papel mais quente","Luz dourada no papel"]}}
+};
+function naoGostei(id){
+  if(publicacaoEmCurso())return;
+  estado.sel=id;
+  var c=estado.criacoes.filter(function(x){return x.id===id})[0];
+  if(c){estado.legenda=c.legenda||"";
+    estado.escolha={formato:c.formato||"",destino:(c.destino==="Story"?"Feed + Story":c.destino)||"Feed",quando:c.quando||"",frase:c.frase||"",modelo:c.modelo_post||"",estilo:c.estilo||"",assinatura:c.assinatura||""};estado.design=Object.assign(designPadrao(estado.marca),c.design||{});if(c.ia)estado.ia=c.ia;iniciaEditor(c);}
+  estado.entrevista={id:id,passo:0,respostas:{}};
+  render();
+  var f=$("#fecho");if(f)f.scrollIntoView({behavior:"smooth"});
+}
+function responde(chave,valor){
+  var e=estado.entrevista;if(!e)return;
+  e.respostas[chave]=valor;e.passo++;render();
+}
+function respondeIdx(i){
+  var e=estado.entrevista;if(!e)return;
+  var cfg=ENTREVISTA[estado.marca],r=e.respostas;
+  var perguntas=[{chave:"pesou",opcoes:cfg.pesou},
+    {chave:"lugar",opcoes:cfg.lugar[r.pesou]||[]},
+    {chave:"intensidade",opcoes:["Ajuste fino","Mudança clara","Refazer do zero"]}];
+  var q=perguntas[e.passo];if(!q||q.opcoes[i]==null)return;
+  responde(q.chave,q.opcoes[i]);
+}
+function voltaEntrevista(){var e=estado.entrevista;if(e&&e.passo>0){e.passo--;render()}}
+function cancelaEntrevista(){estado.entrevista=null;render()}
+function pedidoRefacao(c){
+  var r=estado.entrevista.respostas,M=MARCAS[estado.marca];
+  return "Refazer a peça \""+c.titulo+"\" do "+M.nome+" ("+M.handle+"). "
+    +"O que pesou: "+r.pesou.toLowerCase()+". "
+    +"No lugar, quero: "+r.lugar.toLowerCase()+". "
+    +"Intensidade: "+r.intensidade.toLowerCase()+". "
+    +"Formato: "+(estado.escolha.formato||c.formato||"o mesmo")+". "
+    +(estado.escolha.modelo?"Modelo de post: "+estado.escolha.modelo+". ":"")
+    +(estado.escolha.estilo?"Estilo: "+estado.escolha.estilo+". ":"")
+    +(estado.escolha.assinatura?"Assinatura: "+estado.escolha.assinatura+". ":"")
+    +"Legenda sempre presente, curta, só fechando o sentimento, sem repetir a frase nem explicar demais"
+    +(String(estado.legenda||"").trim()?" (manter a atual se ela já fecha)":"")
+    +". Propor 3 frases que conversam com a imagem pra eu escolher uma; frase que não conversa com a foto reprova a peça."
+    +". Gates de imagem e identidade da marca valem como sempre. Nenhum texto sobrepõe outro texto, selo, assinatura ou contador: conferir as caixas e ajustar respiro ou tamanho antes de gravar. Anatomia conferida quadro a quadro em vídeo e foto a foto: mãos e dedos naturais, dedo deformado, fundido ou a mais reprova a peça antes de ficar pronta.";
+}
+function enviaRefacao(){
+  var c=estado.criacoes.filter(function(x){return x.id===estado.entrevista.id})[0];
+  if(!c)return;
+  var texto=pedidoRefacao(c);
+  decisao("produzir",{tipo:"refacao",pedido:texto,respostas:estado.entrevista.respostas})
+  .then(function(){estado.entrevista=null;estado.negada=null;atualiza();
+    setTimeout(function(){aviso("Pedido de refação registrado na jornada do "+MARCAS[estado.marca].nome
+      +", como produção pedida. A peça atual fica intacta até a nova chegar.")},400);})
+  .catch(function(){aviso("Não consegui registrar o pedido agora.")});
+}
+
+function negar(id){
+  if(publicacaoEmCurso())return;
+  var c=estado.criacoes.filter(function(x){return x.id===id})[0];
+  if(!c)return;
+  var selAntes=estado.sel;
+  estado.sel=id;
+  decisao("descartar",null,true).then(function(){
+    estado.negada=c;
+    if(selAntes===id)estado.sel=null;else estado.sel=selAntes;
+    estado.entrevista=null;atualiza();render();
+  }).catch(function(){estado.sel=selAntes;render();
+    setTimeout(function(){aviso("Não consegui negar agora, a peça continua na fila.")},50)});
+}
+function desfazNegar(){
+  var c=estado.negada;if(!c)return;
+  var selAntes=estado.sel;estado.sel=c.id;
+  decisao("restaurar",null,true).then(function(){
+    estado.negada=null;estado.sel=selAntes;atualiza();render();
+  }).catch(function(){estado.sel=selAntes;render()});
+}
+function motivoNegada(){
+  var c=estado.negada;if(!c)return;
+  estado.criacoes=[c].concat(estado.criacoes.filter(function(x){return x.id!==c.id}));
+  naoGostei(c.id);
+}
+function negadaHtml(){
+  var c=estado.negada;if(!c)return "";
+  return '<p class="aviso" style="margin:0 0 14px">Negada: <b>'+esc(c.titulo)+'</b> saiu da fila do '
+    +MARCAS[estado.marca].nome+'. Nada volta sem produção nova. '
+    +'<button class="secundario" style="margin:6px 8px 0 0" onclick="desfazNegar()">Desfazer</button>'
+    +'<button class="secundario" style="margin:6px 0 0" onclick="motivoNegada()">Dizer o motivo</button></p>';
+}
+function entrevistaHtml(c){
+  var e=estado.entrevista;if(!e||e.id!==c.id)return "";
+  var cfg=ENTREVISTA[estado.marca],r=e.respostas;
+  var perguntas=[
+    {chave:"pesou",titulo:"O que pesou nessa peça?",opcoes:cfg.pesou},
+    {chave:"lugar",titulo:"O que você quer no lugar?",opcoes:cfg.lugar[r.pesou]||[]},
+    {chave:"intensidade",titulo:"Quanta mudança?",opcoes:["Ajuste fino","Mudança clara","Refazer do zero"]}
+  ];
+  var html='<div class="entrevista"><p class="passo">Não aprovei · passo '+(Math.min(e.passo+1,4))+' de 4</p>';
+  if(e.passo<perguntas.length){
+    var q=perguntas[e.passo];
+    html+='<h3>'+q.titulo+'</h3><div class="opt" style="margin-top:12px">'
+      +q.opcoes.map(function(o,i){
+        return '<button onclick="respondeIdx('+i+')">'+esc(o)+'</button>'}).join("")
+      +'</div><div style="margin-top:16px">'
+      +(e.passo>0?'<button class="secundario" style="margin:0 10px 0 0" onclick="voltaEntrevista()">← Voltar</button>':"")
+      +'<button class="secundario" style="margin:0" onclick="cancelaEntrevista()">Cancelar</button></div>';
+  }else{
+    html+='<h3>Pedido montado</h3><p class="detalhe">É isto que a IA recebe.</p>'
+      +'<div class="resumo">'+esc(pedidoRefacao(c))+'</div>'
+      +'<div class="acoes-fecho"><button class="go" onclick="enviaRefacao()">Registrar produção pedida</button>'
+      +'<button class="secundario" onclick="voltaEntrevista()">← Ajustar</button>'
+      +'<button class="secundario" onclick="cancelaEntrevista()">Cancelar</button></div>';
+  }
+  return html+"</div>";
+}
+function pedeProducaoFormato(){
+  var c=estado.criacoes.filter(function(x){return x.id===estado.sel})[0];
+  if(!c)return;
+  var texto="Produzir a peça \""+c.titulo+"\" em outro formato: de "
+    +(c.formato||"formato atual")+" para "+estado.escolha.formato
+    +". A peça atual fica intacta até a nova chegar. Legenda sempre presente, curta, só fechando o sentimento, sem repetir a frase nem explicar demais"
+    +(String(estado.legenda||"").trim()?", mantendo a atual se ela já fecha":"")
+    +". Gates de imagem e identidade da marca valem como sempre. Nenhum texto sobrepõe outro texto, selo, assinatura ou contador: conferir as caixas e ajustar respiro ou tamanho antes de gravar. Anatomia conferida quadro a quadro em vídeo e foto a foto: mãos e dedos naturais, dedo deformado, fundido ou a mais reprova a peça antes de ficar pronta.";
+  decisao("produzir",{tipo:"formato",pedido:texto})
+  .then(function(){estado.formatoPedido=estado.escolha.formato;atualiza();
+    setTimeout(function(){aviso("Produção em "+esc(estado.escolha.formato)
+      +" registrada na jornada do "+MARCAS[estado.marca].nome
+      +". A peça atual segue intacta até a nova chegar.")},400);})
+  .catch(function(){aviso("Não consegui registrar a produção agora.")});
+}
+
+var IAS_UI=[
+ {id:"muse",nome:"Muse",selo:"automático",nota:"pega sozinha em até 10 min e produz a peça inteira"},
+ {id:"manus",nome:"Manus",selo:"copiar",nota:"pedido pronto pra colar na Manus"},
+ {id:"grok",nome:"Grok",selo:"copiar",nota:"pedido pronto pra colar no Grok"},
+ {id:"claude",nome:"Claude",selo:"copiar",nota:"pedido pronto pra colar no Claude"},
+ {id:"local",nome:"IA local leve",selo:"texto",nota:"só texto neste Mac: proposta de post ou story"}];
+function escolheIA(id){estado.ia=id;render()}
+function iaNome(id){var i=IAS_UI.filter(function(x){return x.id===id})[0];return i?i.nome:"Muse"}
+function iasHtml(){
+  return '<div class="ias">'+IAS_UI.map(function(i){
+    return '<button class="ia'+(estado.ia===i.id?" on":"")+'" aria-pressed="'+(estado.ia===i.id)
+      +'" onclick="escolheIA(\''+i.id+'\')"><span class="ia-selo">'+i.selo+'</span>'
+      +'<b>'+i.nome+'</b><small>'+i.nota+'</small></button>'}).join("")+'</div>';
+}
+
+var TEMAS={
+ viviomed:["Estudo novo e curioso","Sono e metabolismo","Força depois dos 60","Proteína e músculo","Coração e exercício","Peso leve com manguito","Cognição e movimento"],
+ rabisco:["Silêncio que cresce","Recomeço","Espera","Tempo","Saudade leve","Casa dentro de mim","Quase"]};
+function escolheTema(t){estado.tema=estado.tema===t?"":t;render();
+  var i=$("#temaPedido");if(i)i.focus()}
+function novoPedidoHtml(m){
+  var M=MARCAS[m];
+  return '<section class="card composer" id="novaCriacao">'
+    +'<div class="sec-cab"><div><span class="eyebrow">Nova criação</span>'
+    +'<h2>O que você quer produzir?</h2>'
+    +'<p class="detalhe">Escolha quem produz e o tema. A peça cai na fila do '+M.nome+' e volta pra sua decisão.</p></div></div>'
+    +iasHtml()
+    +'<div class="rot" style="display:flex;align-items:center;justify-content:space-between;gap:10px">'
+    +'<span>Tema · toque numa sugestão ou escreva o seu</span>'
+    +'<button class="copiar" style="min-height:34px" onclick="pedirSugestoes(\'tema\')">Sugerir temas</button></div>'
+    +'<div class="temas">'
+    +TEMAS[m].map(function(t){return '<button class="'+(estado.tema===t?"on":"")+'" onclick="escolheTema(\''+esc(t)+'\')">'+esc(t)+'</button>'}).join("")
+    +'</div>'
+    +sugestoesHtml(["tema"])
+    +'<input class="tema" id="temaPedido" placeholder="Tema ou ideia (opcional, vazio = tema livre da marca)" value="'+esc(estado.tema)+'" oninput="estado.tema=this.value">'
+    +'<div class="composer-linha"><div class="campo-grupo"><div class="rot" style="margin-top:0">Tipo</div><div class="opt">'
+    +["Post","Story","Reel","Carrossel"].map(function(t){
+      return '<button class="'+(estado.tipoPedido===t?"on":"")+'" onclick="estado.tipoPedido=\''+t+'\';render()">'+t+'</button>'}).join("")
+    +'</div></div>'
+    +'<button class="go" onclick="disparaPedido()"'+(estado.enviandoPedido?" disabled":"")+'>'
+    +(estado.enviandoPedido?"Registrando pedido…":"Pedir pra "+iaNome(estado.ia))+'</button></div>'
+    +'<p class="aviso'+(estado.avisoPedidoTipo?" "+estado.avisoPedidoTipo:"")+'" id="avisoPedido" role="status">'
+    +esc(estado.avisoPedido||"")+'</p></section>';
+}
+function disparaPedido(){
+  if(estado.enviandoPedido)return;
+  var ia=estado.ia,tema=estado.tema,tipo=estado.tipoPedido;
+  estado.enviandoPedido=true;estado.avisoPedido="";estado.avisoPedidoTipo="";
+  render();
+  fetch("/api/painel/pedido",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({marca:estado.marca,ia:ia,tema:tema,tipo:tipo})})
+  .then(function(r){return r.json().then(function(j){if(!r.ok||j.ok===false)throw new Error(j.erro||"recusou");return j})})
+  .then(function(j){
+    estado.enviandoPedido=false;estado.tema="";
+    estado.avisoPedido=ia==="muse"?"Pedido disparado pra Muse. Acompanhe a etapa em Produção."
+      :ia==="local"?"IA local escrevendo a proposta em texto. Acompanhe em Produção."
+      :"Pedido pronto pra colar na "+iaNome(ia)+": use Copiar pedido em Produção.";
+    estado.avisoPedidoTipo="ok";
+    if(j.criacao)estado.criacoes=[j.criacao].concat(estado.criacoes.filter(function(x){return x.id!==j.criacao.id}));
+    toast("Pedido registrado na jornada.");
+    render();atualiza();
+  })
+  .catch(function(e){
+    estado.enviandoPedido=false;estado.avisoPedido="Não consegui disparar: "+(e.message||"erro");
+    estado.avisoPedidoTipo="erro";render();toast("O pedido não entrou na fila.","erro");
+  });
+}
+function copiaPedido(id){
+  var c=estado.criacoes.concat(estado.descartadas||[]).filter(function(x){return x.id===id})[0];if(!c)return;
+  var txt=c.detalhe||"";
+  function feito(){avisoPainel("Pedido copiado. Cole na "+(c.dono||"IA")+" e, quando a peça fechar, ela volta registrada aqui na jornada.")}
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(feito).catch(function(){avisoPainel(txt)});
+  }else avisoPainel(txt);
+}
+function variacaoHtml(){
+  var h=estado.historico||[];
+  if(!h.length)return "";
+  return '<section class="card"><h2>Variação · o que já foi proposto</h2>'
+    +'<p class="detalhe" style="margin:0 0 8px">Combo visual repetido reprova. Isto entra em todo pedido.</p>'
+    +'<div class="hist">'+h.slice(0,8).map(function(x){
+      return esc(x.titulo)+' · '+esc(x.estado)+(x.combo?' · '+esc(x.combo):"")}).join("<br>")+'</div></section>';
+}
+
+function pedeProducaoModelo(){
+  var c=estado.criacoes.filter(function(x){return x.id===estado.sel})[0];
+  if(!c)return;
+  var texto="Produzir a peça \""+c.titulo+"\" no modelo escolhido: "
+    +[estado.escolha.modelo,estado.escolha.estilo,estado.escolha.assinatura].filter(Boolean).join(" · ")
+    +". Se é imagem virando vídeo, gerar o Reel a partir desta imagem. "
+    +"Assinatura só a real dele, do arquivo de referência, nunca inventada. "
+    +"A peça atual fica intacta até a nova chegar. Legenda sempre presente, curta, "
+    +"só fechando o sentimento, sem repetir a frase nem explicar demais. Nenhum texto sobrepõe outro texto, selo, assinatura ou contador: conferir as caixas e ajustar respiro ou tamanho antes de gravar. Anatomia conferida quadro a quadro em vídeo e foto a foto: mãos e dedos naturais, dedo deformado, fundido ou a mais reprova a peça antes de ficar pronta.";
+  decisao("produzir",{tipo:"modelo",pedido:texto})
+  .then(function(){atualiza();
+    setTimeout(function(){aviso("Produção neste modelo registrada pra "+iaNome(estado.ia)
+      +". A peça atual segue intacta até a nova chegar.")},400);})
+  .catch(function(){aviso("Não consegui registrar a produção agora.")});
+}
+function tempoRelativo(iso){
+  if(!iso)return "";
+  var t=new Date(iso);if(isNaN(t))return "";
+  var s=Math.max(0,Math.round((Date.now()-t.getTime())/1000));
+  if(s<60)return "agora";
+  if(s<3600)return "há "+Math.floor(s/60)+" min";
+  if(s<86400)return "há "+Math.floor(s/3600)+" h";
+  return "há "+Math.floor(s/86400)+" d";
+}
+function dataCurta(iso){
+  if(!iso)return "";
+  var d=new Date(iso);if(isNaN(d))return "";
+  return d.toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+}
+function producaoCardHtml(c){
+  var etapa=String(c.etapa||"Produzindo");
+  var meta=[c.tema?"tema: "+c.tema:"",c.dono||iaNome(c.ia),c.formato].filter(Boolean).join(" · ");
+  var falhou=/não conseguiu|falhou|erro/i.test(etapa);
+  return '<article class="prod">'
+    +'<div class="prod-topo">'+(falhou?'':'<span class="pulso"></span>')+'<div class="prod-titulo"><b>'+esc(c.titulo)+'</b>'
+    +'<span class="prod-meta">'+esc(meta)+'</span></div>'
+    +'<span class="prod-tempo">'+esc(tempoRelativo(c.etapa_em||c.disparado_em||c.em))+'</span></div>'
+    +'<div class="prod-etapa">'+(falhou?'⚠️ ':'')+esc(etapa)+'</div>'
+    +(c.detalhe?'<details class="agora-detalhe"><summary>ver pedido completo</summary><p>'+esc(c.detalhe)+'</p></details>':"")
+    +'<div class="prod-acoes">'
+    +(c.ia!=="local"?'<button class="copiar" onclick="copiaPedido(\''+esc(c.id)+'\')">Copiar pedido</button>':"")
+    +'<button class="perigo" onclick="cancelaProducao(\''+esc(c.id)+'\')">Cancelar pedido</button>'
+    +'</div></article>';
+}
+function cancelaProducao(id){
+  var c=estado.criacoes.filter(function(x){return x.id===id})[0];if(!c)return;
+  confirmaPainel('Cancelar o pedido "'+c.titulo+'"? Ele sai da fila desta marca; o pedido fica no histórico e pode voltar depois.',
+    "Cancelar pedido").then(function(ok){
+      if(!ok)return;
+      decisao("descartar",null,true,id).then(function(){
+        toast("Pedido cancelado e guardado no histórico.");
+        atualiza();
+      }).catch(function(){toast("Não consegui cancelar agora.","erro")});
+    });
+}
+function restaurarCriacao(id){
+  decisao("restaurar",null,true,id).then(function(){
+    toast("Peça devolvida à jornada.");
+    atualiza();
+  }).catch(function(){toast("Não consegui restaurar agora.","erro")});
+}
+function mudaAba(a){
+  if(publicacaoEmCurso())return;
+  estado.aba=a;render();
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+function fechaFoco(){
+  if(estado.publicando){toast("Publicação em andamento. Espere a resposta antes de fechar.");return}
+  if(estado.sel&&sujo()){
+    confirmaPainel("Fechar a mesa de aprovação e descartar as alterações não aplicadas?","Fechar sem aplicar")
+    .then(function(ok){
+      if(!ok)return;
+      estado.sel=null;estado.legenda="";estado.entrevista=null;estado.sugestoes={};
+      render();
+    });
+  }else{estado.sel=null;estado.legenda="";estado.entrevista=null;estado.sugestoes={};render()}
+}
+function atualizaSujo(){
+  var el=document.getElementById("sujoAviso");if(!el)return;
+  el.style.display=sujo()?"inline-flex":"none";
+}
+function focarComposer(){
+  var bloco=document.getElementById("novaCriacao");
+  if(!bloco)return;
+  bloco.scrollIntoView({behavior:"smooth",block:"start"});
+  var campo=document.getElementById("temaPedido");
+  if(campo)setTimeout(function(){campo.focus()},350);
+}
+function historicoHtml(){
+  var h=estado.historico||[],d=estado.descartadas||[];
+  if(!h.length&&!d.length)return "";
+  var html='<details class="card historico-card"><summary>Histórico e variação</summary>';
+  if(d.length){
+    html+='<p class="detalhe" style="margin:14px 0 0">Fora da fila: pedidos cancelados e peças negadas. '
+      +'Nada volta sozinho; só pelo seu toque.</p><div class="historico-lista">'
+      +d.map(function(c){
+        return '<div class="historico-item"><div><b>'+esc(c.titulo)+'</b>'
+          +'<span>'+esc((c.estado_anterior==="produzindo"?"pedido cancelado":"peça negada")
+            +' · '+esc(dataCurta(c.em))+(c.formato?" · "+esc(c.formato):""))+'</span></div>'
+          +'<button onclick="restaurarCriacao(\''+esc(c.id)+'\')">Restaurar</button></div>'
+      }).join("")+'</div>';
+  }
+  if(h.length){
+    html+='<p class="detalhe" style="margin:16px 0 6px">Combos já propostos nesta marca: repetição reprova, '
+      +'variação entra em todo pedido novo.</p>'
+      +'<div class="hist">'+h.slice(0,8).map(function(x){
+        return esc(x.titulo)+' · '+esc(x.estado)+(x.combo?' · '+esc(x.combo):"")
+      }).join("<br>")+'</div>';
+  }
+  return html+'</details>';
+}
+function renderMarca(){
+  var m=estado.marca,M=MARCAS[m];
+  document.body.className=m;
+  $("#titulo").textContent=M.nome;
+  $("#subtitulo").textContent="Jornada única do "+M.nome+" ("+M.handle+"). Tudo que você mudar aqui vale só pra esta marca.";
+  document.title=M.nome+" · acompanhador";
+  var tema=$("#temaCor");if(tema)tema.setAttribute("content",m==="rabisco"?"#f4f1ea":"#121418");
+  var produzindo=estado.criacoes.filter(function(c){return c.estado==="produzindo"});
+  var prontas=estado.criacoes.filter(function(c){return c.estado==="pronta"});
+  var publicadas=estado.criacoes.filter(function(c){return c.estado==="publicada"});
+  var selecionada=estado.criacoes.filter(function(c){return c.id===estado.sel&&c.estado==="pronta"})[0];
+  document.body.classList.toggle("mock-on",!!(selecionada&&estado.mockup&&estado.aba==="jornada"));
+  var html='<div class="voltar-linha"><button class="voltar" onclick="navega(\'#/\')">← Marcas</button>'
+    +contaAoVivo(m)+'</div>'+conviteHtml()
+    +(estado.erroPainel?'<p class="aviso sem-leg">Sem contato com o ajudante local agora: mostrando o último estado lido.</p>':"")
+    +dadoVelhoHtml(m);
+  var pendentes=produzindo.length+prontas.length;
+  html+='<div class="abas" role="tablist" aria-label="Seções da jornada do '+M.nome+'">'
+    +'<button role="tab" aria-selected="'+(estado.aba==="jornada")+'" class="aba'+(estado.aba==="jornada"?" on":"")
+    +'" onclick="mudaAba(\'jornada\')">Jornada'+(pendentes?'<span class="conta">'+pendentes+'</span>':"")+'</button>'
+    +'<button role="tab" aria-selected="'+(estado.aba==="analises")+'" class="aba'+(estado.aba==="analises"?" on":"")
+    +'" onclick="mudaAba(\'analises\')">Análises</button></div>';
+  if(estado.aba==="analises"){
+    html+=analisesHtml(m)
+      +'<section class="card"><div class="sec-cab"><div><span class="eyebrow">Últimos posts</span>'
+      +'<h2>Feed da conta</h2></div></div>'+postsHtml(m,6)+'</section>';
+    $("#conteudo").innerHTML=html;
+    return;
+  }
+  html+=novoPedidoHtml(m);
+  // Agora
+  html+='<section class="card" id="producao"><div class="sec-cab"><div><span class="eyebrow">Em andamento</span>'
+    +'<h2>Produção</h2><p class="detalhe">Cada pedido aqui tem dono, etapa e tempo. Nada some quando o motor trabalha.</p></div>'
+    +(produzindo.length?'<span class="chip">'+produzindo.length+' na fila</span>':"")+'</div>';
+  if(estado.atual){
+    var j=estado.atual;
+    html+='<div class="motor-atual"><span class="pulso"></span><div><b>Motor local em execução'
+      +(j.tipo?' · '+esc(j.tipo):'')+'</b><p>'+esc(j.etapa||j.status||"Produzindo…")
+      +(j.mensagem?' · '+esc(j.mensagem):"")+'</p></div></div>';
+  }
+  if(produzindo.length){
+    html+='<div class="producoes">'+produzindo.map(producaoCardHtml).join("")+'</div>';
+  }
+  if(!estado.atual&&!produzindo.length){
+    html+='<div class="vazio-box"><p>Nada sendo produzido agora nesta marca. Seu próximo pedido aparece aqui '
+      +'assim que entra na fila.</p><button class="secundario" onclick="focarComposer()">Pedir uma peça</button></div>';
+  }else if(!produzindo.length&&estado.atual){
+    html+='<p class="detalhe" style="margin:0">Nenhum pedido registrado nesta fila agora; o motor local está '
+      +'terminando uma peça. Ela aparece em Prontas quando a IA fechar o registro.</p>';
+  }
+  html+="</section>";
+  // Prontas
+  html+='<section class="card" id="prontas"><div class="sec-cab"><div><span class="eyebrow">Na sua mesa</span>'
+    +'<h2>Prontas para decidir</h2><p class="detalhe">Só fica aqui quem ainda não está no Instagram. Abra uma peça, edite se precisar, escolha a frase e publique só com o seu ok.</p></div>'
+    +(prontas.length?'<span class="chip pronta"><b>'+prontas.length+'</b> esperando</span>':"")+'</div>'+negadaHtml();
+  if(prontas.length){
+    html+='<div class="criacoes">'+prontas.map(criacaoCard).join("")+"</div>";
+  }else if(estado.pecas.length){
+    html+='<div class="vazio-box"><p>Nenhuma criação registrada esperando decisão. Quando uma IA fechar uma peça, '
+      +'ela entra aqui com título, legenda e as 3 frases.</p>'
+      +'<button class="secundario" onclick="focarComposer()">Pedir uma peça</button></div>'
+      +'<details class="agora-detalhe" style="margin-top:14px"><summary>Últimas saídas do motor, ainda sem registro de peça</summary>'
+      +'<div class="criacoes" style="margin-top:14px">'+estado.pecas.slice(0,8).map(function(p){
+        return '<div class="criacao" style="cursor:default">'+midiaHtml(p)
+          +'<span class="info"><b>'+esc(p.nome)+'</b><small>'+esc(p.quando)+'</small></span></div>';
+      }).join("")+"</div></details>";
+  }else{
+    html+='<div class="vazio-box"><p>Nenhuma peça pronta esperando decisão.</p>'
+      +'<button class="secundario" onclick="focarComposer()">Pedir uma peça</button></div>';
+  }
+  html+="</section>";
+  // Fecho
+  var c=selecionada;
+  if(c){
+    var a=(c.arquivos||[])[0];
+    var ehVideo=a&&a.video;
+    html+='<section class="card" id="fecho"><div class="fecho-cabecalho"><div><span class="eyebrow">Mesa de aprovação</span>'
+      +'<h2>'+esc(c.titulo)+'</h2><span class="chip-sujo" id="sujoAviso" style="display:none"><i></i> alterações não aplicadas</span></div>'
+      +'<div class="fecho-acoes"><button class="go" data-publicar onclick="publica()"'
+      +(estado.publicando?" disabled":"")+'>'+(estado.publicando?"Publicando…":"Publicar agora")+'</button>'
+      +'<button class="secundario" onclick="fechaFoco()">Fechar</button></div></div>'
+      +'<button class="mock-toggle" aria-pressed="'+!!estado.mockup+'" onclick="alternaMockup()">Mockup do Instagram: '+(estado.mockup?"ligado · desligar":"desligado · ligar")+'</button>'
+      +'<div class="fecho '+(estado.mockup?"com-mock":"sem-mock")+'">'
+      +(estado.mockup?'<div class="previa">'+(a?mockupHtml(c,a):'<p class="vazio">Sem arquivo.</p>')+'</div>':"")
+      +'<div>'
+      +((c.frases&&c.frases.length)?""
+        :'<p class="aviso sem-leg">Faltam as 3 frases. Complete em Legenda.</p>')
+      +inteligenciaHtml(c)
+      +editorHtml(c)
+      +'<div class="rot">Formato</div>'+opt("formato",["Foto 4:5","Carrossel","Reel"])
+      +(estado.escolha.formato&&c.formato&&estado.escolha.formato!==c.formato
+        ?'<p class="aviso">Trocar de '+esc(c.formato)+' pra '+esc(estado.escolha.formato)
+         +' pede produzir de novo, não é só trocar o rótulo. '
+         +(estado.formatoPedido===estado.escolha.formato
+           ?'Produção já registrada, a peça atual fica intacta até a nova chegar.'
+           :'<button class="secundario" style="margin:6px 0 0" onclick="pedeProducaoFormato()">Registrar produção em '
+            +esc(estado.escolha.formato)+'</button>')
+         +'</p>'
+        :"")
+      +'<details class="agora-detalhe" style="margin:18px 0 0"><summary>Modelo de post novo · pede produção</summary>'
+      +'<div class="rot">Modelo</div>'+opt("modelo",m==="rabisco"
+        ?["Foto no papel","Foto → Reel (vídeo)","Macro realista no papel","Texto no traço"]
+        :["Foto editorial","Foto → Reel (vídeo)","Dashboard de indicadores","Estilo VivioMed","Carrossel científico"])
+      +'<div class="rot">Estilo</div>'+opt("estilo",m==="rabisco"
+        ?["Traço solto","Macro no papel","Objeto pequeno, respiro","Um ponto de cor"]
+        :["Preto com lima","Dashboard e correlação","Foto editorial","Texto atrás do sujeito"])
+      +'<div class="rot">Assinatura</div>'+opt("assinatura",m==="rabisco"
+        ?["Assinatura real","Assinatura real menor","Sem assinatura"]
+        :["@vivio.med","Sem assinatura"])
+      +'<p class="detalhe">Modelo, estilo ou assinatura novos pedem produção. A peça atual fica como está.</p>'
+      +'<div class="rot">Quem produz a próxima versão</div>'+iasHtml("Próxima versão")
+      +'<div class="acoes-fecho"><button class="secundario" onclick="pedeProducaoModelo()">Registrar produção neste modelo</button></div></details>'
+      +'<div class="rot">Onde</div>'+opt("destino",["Feed","Feed + Story"])
+      +(c.agendado_para
+        ?'<p class="aviso">Agendado pra '+esc(new Date(c.agendado_para).toLocaleString("pt-BR"))+' em '+M.handle+'. '
+         +'<button class="secundario" style="margin:0" onclick="cancelaAgendamento()">Cancelar agendamento</button></p>'
+        :"")
+      +(estado.agendarAberto
+        ?'<div class="rot">Agendar pra quando</div>'
+         +'<div class="opt"><input type="datetime-local" id="agendar-quando" aria-label="Data e hora do agendamento">'
+         +'<button class="go" onclick="agenda()">Agendar em '+M.handle+'</button>'
+         +'<button onclick="estado.agendarAberto=false;render()">Cancelar</button></div>'
+        :"")
+      +'<div class="acoes-fecho"><button class="go" id="publicar" data-publicar onclick="publica()"'
+      +(estado.publicando?" disabled":"")+'>'+(estado.publicando?"Publicando em "+M.handle+"…":"Publicar agora em "+M.handle)+'</button>'
+      +'<button class="secundario" onclick="estado.agendarAberto=!estado.agendarAberto;render()">Agendar</button>'
+      +'<button class="secundario" onclick="guardaEscolha()">Guardar escolha</button>'
+      +'<button class="secundario" onclick="naoGostei(\''+esc(c.id)+'\')">Não aprovei</button>'
+      +'<button class="secundario" onclick="negar(\''+esc(c.id)+'\')">Negar</button></div>'
+      +entrevistaHtml(c)
+      +'<p class="aviso" id="aviso">'+(estado.avisoFecho||"")+'</p>'
+      +'</div></div></section>';
+  }
+  // Publicadas
+  html+='<section class="card" id="publicadas"><div class="sec-cab"><div><span class="eyebrow">Acervo</span>'
+    +'<h2>Publicadas</h2></div>'+(publicadas.length?'<span class="chip">'+publicadas.length+'</span>':"")+'</div>';
+  if(publicadas.length){
+    html+='<div class="criacoes">'+publicadas.map(function(c){
+      return '<a class="criacao" href="'+esc(c.link||"#")+'" target="_blank" rel="noopener" style="text-decoration:none">'
+        +midiaHtml((c.arquivos||[])[0])
+        +'<span class="info"><span class="estado">publicada</span><b>'+esc(c.titulo)+'</b></span></a>';
+    }).join("")+"</div>";
+  }else{
+    html+='<p class="vazio">Nada publicado por aqui ainda. As peças que você publicar aparecem neste acervo '
+      +'e as análises da conta ficam na aba Análises.</p>';
+  }
+  html+="</section>";
+  html+=historicoHtml();
+  $("#conteudo").innerHTML=html;
+  sincronizaRenders();
+  atualizaSujo();
+}
+function render(){if(estado.rota==="dash")renderDash();else renderMarca()}
+function aviso(t){
+  estado.avisoFecho=t;var a=$("#aviso");if(a)a.innerHTML=t;
+  var temp=document.createElement("div");temp.innerHTML=String(t||"");
+  var texto=(temp.textContent||"").trim();
+  if(texto)toast(texto.length>320?texto.slice(0,317)+"…":texto);
+}
+function decisao(acao,extra,semCampos,id){
+  var body={marca:estado.marca,id:id||estado.sel,acao:acao};
+  if(!semCampos){body.legenda=estado.legenda;
+    body.formato=estado.escolha.formato||"";body.destino=estado.escolha.destino||"";
+    body.quando=estado.escolha.quando||"";body.frase=estado.escolha.frase||"";body.modelo_post=estado.escolha.modelo||"";body.estilo=estado.escolha.estilo||"";body.assinatura=estado.escolha.assinatura||"";body.ia=estado.ia||"muse";body.design=estado.design||{};body.titulo=estado.tituloEd||"";body.frases=estado.frasesEd||[];body.telas=estado.editor||[]}
+  Object.assign(body,extra||{});
+  return fetch("/api/painel/criacao/decisao",{method:"POST",
+    headers:{"Content-Type":"application/json"},body:JSON.stringify(body)})
+    .then(function(r){return r.json().then(function(j){
+      if(!r.ok||j.ok===false)throw new Error(j.erro||"O ajudante recusou a decisão.");
+      return j})});
+}
+async function guardaEscolha(){
+  if(publicacaoEmCurso())return;
+  try{
+    if(sujo()){
+      aviso("Aplicando a edição antes de guardar, pra sair o que o mockup mostra…");
+      if(!(await aplicaEditor(true)))return;
+    }
+    await decisao("guardar");
+    marcaMockBase();
+    aviso("Escolha guardada só na jornada do "+MARCAS[estado.marca].nome+": "
+      +[estado.escolha.formato,estado.escolha.destino].filter(Boolean).join(" · ")+".");
+  }catch(e){aviso("Não consegui guardar agora.")}
+}
+async function publica(){
+  if(estado.publicando)return;
+  var m=estado.marca,M=MARCAS[m];
+  var c=estado.criacoes.filter(function(x){return x.id===estado.sel})[0];
+  if(!c)return;
+  var e=estado.escolha;
+  e.formato=e.formato||c.formato||"";e.destino=e.destino||"Feed";e.quando="Agora";
+  if(c.frases&&c.frases.length&&!estado.escolha.frase){
+    aviso("Escolha uma das 3 frases em Legenda antes de publicar.");return}
+  if(!(c.frases&&c.frases.length)
+     &&!(await confirmaPainel("Esta peça veio sem as 3 opções de frase. Publicar assim mesmo?","Publicar assim mesmo"))){
+    aviso("Segurei a publicação. Peça pronta chega com 3 frases pra você escolher uma.");return}
+  if(!String(estado.legenda||"").trim()
+     &&!(await confirmaPainel("Esta peça está sem legenda. Publicar sem legenda mesmo assim?","Publicar sem legenda"))){
+    aviso("Segurei a publicação. Complete a legenda em Legenda, peça pronta sempre vem com legenda.");return}
+  var arquivos=(c.arquivos||[]).filter(function(a){return!a.video});
+  var video=(c.arquivos||[]).filter(function(a){return a.video})[0]||null;
+  if(!arquivos.length&&!video){aviso("Esta criação não tem imagem nem vídeo pra publicar.");return}
+  if(estado.estruturada||mockSujo()){
+    aviso("Aplicando a edição antes de publicar, pra sair o que o mockup mostra…");
+    if(!(await aplicaEditor(true)))return;
+    c=estado.criacoes.filter(function(x){return x.id===estado.sel})[0]||c;
+    arquivos=(c.arquivos||[]).filter(function(a){return!a.video});
+  }
+
+  if(!(await confirmaPainel("Publicar esta peça em "+M.handle+" agora?"
+    +(video?" Sai com o áudio do arquivo, sem música licenciada. Música só entra pelo app do Instagram, antes de postar.":""),
+    "Publicar em "+M.handle)))return;
+  estado.publicando=true;
+  function soltaPublicar(){
+    estado.publicando=false;
+    document.querySelectorAll("[data-publicar]").forEach(function(b){
+      b.disabled=false;
+      b.textContent=b.id==="publicar"?"Publicar agora em "+M.handle:"Publicar agora";
+    });
+  }
+  document.querySelectorAll("[data-publicar]").forEach(function(b){
+    b.disabled=true;b.textContent="Publicando em "+M.handle+"…";
+  });
+  var busca=video
+    ? Promise.all([fetch(video.url).then(function(r){return r.blob()}),
+        arquivos.length?fetch(arquivos[0].url).then(function(r){return r.blob()}):Promise.resolve(null)])
+    : Promise.all(arquivos.map(function(a){return fetch(a.url).then(function(r){return r.blob()})}));
+  busca
+  .then(function(blobs){
+    var fd=new FormData();
+    if(video){
+      fd.append("video",blobs[0],video.nome||"reel.mp4");
+      if(blobs[1])fd.append("cover",blobs[1],"capa.png");
+    }else{
+      blobs.forEach(function(b,i){fd.append("images",b,"tela-"+(i+1)+".jpg")});
+    }
+    fd.append("caption",estado.legenda||"");
+    return fetch("/api/instagram/publish?conta="+M.conta,{method:"POST",
+      headers:chave()?{Authorization:"Bearer "+chave()}:{},body:fd});
+  }).then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j}})})
+  .then(function(res){
+    soltaPublicar();
+    if(res.ok&&res.j.post_url){
+      decisao("publicada",{link:res.j.post_url}).then(function(){
+        estado.sel=null;carregaContas();atualiza();
+        setTimeout(function(){avisoPainel("Publicado agora em "+M.handle+": "+res.j.post_url
+          +(e.destino==="Feed + Story"?" O Story ainda sai pelo Instagram, com a música que você escolher.":""))},50);
+      }).catch(function(){
+        avisoPainel("Publicado em "+M.handle+": "+res.j.post_url
+          +" (não consegui marcar como publicada no painel)")});
+    }else{
+      aviso("Não publicou: "+esc((res.j&&(res.j.error||res.j.erro))||"resposta inesperada")
+        +". Confira o feed de "+M.handle+" antes de tentar de novo, pra não duplicar.");
+    }
+  }).catch(function(){
+    soltaPublicar();
+    aviso("A publicação não respondeu. Confira o feed de "+M.handle+" antes de tentar de novo, pra não duplicar.");
+  });
+}
+async function agenda(){
+  if(publicacaoEmCurso())return;
+  var M=MARCAS[estado.marca];
+  var campo=$("#agendar-quando");
+  var quando=campo?campo.value:"";
+  if(!quando){aviso("Escolha a data e a hora do agendamento.");return}
+  var data=new Date(quando);
+  if(isNaN(data)||data<=new Date()){aviso("A data do agendamento precisa ser no futuro.");return}
+  if(!String(estado.legenda||"").trim()){aviso("Complete a legenda em Legenda antes de agendar.");return}
+  if(!(await confirmaPainel("Agendar esta peça em "+M.handle+" pra "
+      +data.toLocaleString("pt-BR")+"?","Agendar em "+M.handle)))return;
+  if(estado.estruturada||mockSujo()){
+    aviso("Aplicando a edição antes de agendar, pra sair o que o mockup mostra…");
+    if(!(await aplicaEditor(true)))return;
+  }
+  estado.escolha.quando="Agendar";
+  decisao("agendar",{agendado_para:data.toISOString()}).then(function(){
+    estado.agendarAberto=false;atualiza();
+    aviso("Agendado pra "+data.toLocaleString("pt-BR")+" em "+M.handle
+      +". Nada sai antes. Dá pra cancelar aqui no fecho da peça.");
+  }).catch(function(err){aviso("Não agendou: "+esc(err.message||"erro"))});
+}
+function cancelaAgendamento(){
+  decisao("cancelar_agendamento").then(function(){
+    atualiza();aviso("Agendamento cancelado. A peça segue pronta, sem sair sozinha.");
+  }).catch(function(){aviso("Não consegui cancelar agora.")});
+}
+function atualiza(){
+  if(estado.rota!=="marca")return;
+  fetch("/api/painel/estado?marca="+estado.marca).then(function(r){
+    if(!r.ok)throw new Error("estado");return r.json()})
+  .then(function(d){
+    var assinatura=JSON.stringify(d);
+    var mudou=assinatura!==estado._assinaturaPainel;
+    estado._assinaturaPainel=assinatura;
+    estado.criacoes=d.criacoes||[];estado.pecas=d.pecas||[];estado.atual=d.atual||null;
+    estado.historico=d.historico||[];estado.ias=d.ias||[];estado.descartadas=d.descartadas||[];
+    if(estado.erroPainel){estado.erroPainel=false;mudou=true}
+    var focoPendente=false;
+    if(estado.pendenteFoco){
+      var alvo=estado.criacoes.filter(function(x){return x.id===estado.pendenteFoco&&x.estado==="pronta"})[0];
+      estado.pendenteFoco=null;
+      if(alvo){preencheSelecao(alvo.id);focoPendente=true;mudou=true}
+    }
+    if(!mudou||estado.entrevista||editando())return;
+    render();
+    if(focoPendente)setTimeout(function(){var f=$("#fecho");if(f)f.scrollIntoView({behavior:"smooth"})},90);
+  }).catch(function(){
+    if(!estado.erroPainel){estado.erroPainel=true;
+      if(!estado.entrevista&&!editando())render()}
+  });
+}
+function rota(){
+  var h=location.hash.replace(/^#\/?/,"").split("?")[0];
+  if(MARCAS[h]){
+    estado.rota="marca";estado.marca=h;estado.sel=null;estado.escolha={};estado.legenda="";
+    estado.entrevista=null;estado.formatoPedido=null;estado.sugestoes={};estado.aba="jornada";
+    estado.avisoPedido="";estado.avisoPedidoTipo="";estado.enviandoPedido=false;
+    estado.criacoes=[];estado.pecas=[];estado.atual=null;estado.descartadas=[];estado.historico=[];
+    estado._assinaturaPainel=null;
+    render();atualiza();
+  }else{
+    estado.rota="dash";estado.marca=null;estado.sel=null;estado.pendenteFoco=null;
+    document.body.classList.remove("mock-on");
+    render();carregaPainelDash();
+  }
+}
+var versaoAtual=null;
+function checaVersao(){
+  fetch("/api/versao").then(function(r){return r.json()}).then(function(d){
+    var rotulo="acompanhador · "+(d.rotulo||"");
+    var el=$("#versao");
+    if(versaoAtual&&d.versao!==versaoAtual){
+      var preso=editando()||estado.entrevista||estado.publicando||(estado.rota==="marca"&&estado.sel&&sujo());
+      if(preso){if(el)el.textContent="atualização pronta ao aplicar";return}
+      if(el)el.textContent=rotulo;
+      location.reload();return;
+    }
+    if(el)el.textContent=rotulo;
+    versaoAtual=d.versao;
+  }).catch(function(){});
+}
+window.addEventListener("hashchange",rota);
+window.addEventListener("beforeunload",function(e){
+  if(estado.rota==="marca"&&estado.sel&&sujo()){e.preventDefault();e.returnValue="";return""}
+});
+rota();carregaSistema();carregaContas();checaVersao();
+setInterval(atualiza,2500);setInterval(checaVersao,20000);setInterval(carregaContas,300000);
+setInterval(carregaSistema,30000);
+setInterval(function(){if(estado.rota==="dash")carregaPainelDash()},12000);
+</script></body></html>
